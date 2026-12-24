@@ -11,11 +11,13 @@ const yes = (what, v) => eq(what, !!v, true);
 
 /* ── 1. index.html 이 부르는 파일이 모두 있고 문법이 맞는가 ── */
 const html = read('index.html');
-const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
-scripts.concat([...html.matchAll(/<link rel="(?:stylesheet|icon|manifest|apple-touch-icon)" href="(?!https?:)([^"]+)"/g)].map(m => m[1]))
+const scripts = [...html.matchAll(/<script src="([^"?]+)/g)].map(m => m[1]);
+scripts.concat([...html.matchAll(/<link rel="(?:stylesheet|icon|manifest|apple-touch-icon)" href="(?!https?:)([^"?]+)/g)].map(m => m[1]))
   .forEach(f => yes('파일 있음: ' + f, fs.existsSync(path.join(root, f))));
 scripts.forEach(f => { try { new vm.Script(read(f), { filename: f }); n++; } catch (e) { bad++; console.log('✗ 문법 오류 ' + f + ': ' + e.message); } });
 fs.readdirSync(path.join(root, 'js/pages')).forEach(f => yes('index.html 에 등록됨: ' + f, scripts.includes('js/pages/' + f)));
+
+yes('버전 표시가 최신 (아니면 node tools/stamp.js)', require('./stamp.js').stamped(html) === html);
 
 /* ── 2. 화면 없이 코어를 띄운다 ── */
 const node = () => ({ addEventListener() {}, appendChild() {}, classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, style: {}, querySelectorAll: () => [], querySelector: () => null, setAttribute() {} });
@@ -40,7 +42,10 @@ eq('SK하이닉스', App.name('KRX:000660', '에스케이하이닉스보통주')
 eq('시세가 없어도 이름', ['005930', '000660', '005380', '035720', '069500'].map(c => App.name('KRX:' + c)), ['삼성전자', 'SK하이닉스', '현대차', '카카오', 'KODEX 200']);
 eq('우선주', [App.name('KRX:005935'), App.sub('KRX:005935')], ['삼성전자우', '코스피']);
 eq('작은 글씨', ['KRX:005930', 'KRX:035900', 'KRX:069500', 'NASDAQ:NVDA'].map(App.sub), ['코스피', '코스닥', 'ETF', 'NVDA']);
-yes('이름표에 빈 이름·숫자 이름 없음', [...App.KR].every(([c, k]) => k.n && k.n !== c && /[PQE]/.test(k.m)) && App.KR.size > 3000);
+yes('이름표에 빈 이름·숫자 이름 없음', [...App.KR].every(([c, k]) => k.n && k.n !== c && /[PQEN]/.test(k.m)) && App.KR.size > 3000);
+mem.invst_names = '{"9999X0":"새상장"}';
+eq('이름표에 없으면 적어 둔 이름', [App.name('KRX:9999X0'), App.name('KRX:9998X0')], ['새상장', '9998X0']);
+eq('ETN', App.sub('KRX:530107'), 'ETN');
 eq('이름표만으로 검색', D.searchLocal('삼성전자')[0].sym, 'KRX:005930');
 const oldDays = Math.round((Date.now() - Date.parse(box.AppNamesKR.date)) / 864e5);
 if (oldDays > 180) console.log(`! 국내 이름표가 ${oldDays}일 됐습니다. node tools/make-names.js 로 새로 받을 것`);

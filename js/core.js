@@ -104,7 +104,8 @@ window.App = (function () {
       const k = KR.get(tk), b = base(tk);
       if (k) return N.krExact[k.n] || k.n;
       if (raw) return krName(raw);
-      return b ? (N.krExact[b.n] || b.n) + ({ 5: '우', 7: '2우B', 9: '3우B' }[tk[5]] || ' 우선주') : tk;
+      if (b) return (N.krExact[b.n] || b.n) + ({ 5: '우', 7: '2우B', 9: '3우B' }[tk[5]] || ' 우선주');
+      return store.get(C.STORAGE.names, {})[tk] || tk;
     }
     return usName(tk, raw || tk);
   }
@@ -113,7 +114,7 @@ window.App = (function () {
   function sub(sym) {
     if (!sym.startsWith('KRX:') || fixedNames[sym]) return ticker(sym);
     const k = KR.get(ticker(sym)) || base(ticker(sym));
-    return k ? { P: '코스피', Q: '코스닥', E: 'ETF' }[k.m] : '국내';
+    return k ? { P: '코스피', Q: '코스닥', E: 'ETF', N: 'ETN' }[k.m] : '국내';
   }
   const isKR = sym => sym.startsWith('KRX:');
   const kindOf = sym => (fixedNames[sym] || {}).kind || null;   // 지수·환율이면 종류, 종목이면 null
@@ -377,6 +378,21 @@ window.App = (function () {
   }
 
   /* ── 부팅 ────────────────────────────────────────── */
+  /* 새 버전이 배포됐으면 스스로 새로고침한다. 홈 화면에 추가한 앱은 며칠씩 닫히지 않아 옛 화면이 남기 때문.
+     창이 열려 있으면(입력 중일 수 있음) 다음 기회로 미루고, 같은 버전으로는 한 번만 한다 */
+  let buildAt = 0;
+  async function checkBuild() {
+    const mine = document.querySelector('meta[name=build]');
+    if (!mine || !mine.content || !/^http/.test(location.protocol) || document.hidden || stack.length || Date.now() - buildAt < 60000) return;
+    buildAt = Date.now();
+    try {
+      const m = (await (await fetch(location.pathname, { cache: 'no-store' })).text()).match(/<meta name="build" content="(\w+)"/);
+      if (!m || m[1] === mine.content || stack.length || sessionStorage.getItem('invst_build') === m[1]) return;
+      sessionStorage.setItem('invst_build', m[1]);
+      location.reload();
+    } catch (e) { /* 확인 못 하면 그냥 쓴다 */ }
+  }
+
   function boot() {
     setTheme(store.get(C.STORAGE.theme, 'dark') === 'light' ? 'light' : 'dark');
     pages.sort((a, b) => a.order - b.order);
@@ -414,6 +430,10 @@ window.App = (function () {
     const q = (new URLSearchParams(location.search).get('sym') || '').toUpperCase();
     if (SYM_RE.test(q)) App.openSymbol(q, '', { noPush: true });
     if (App.checkImport) App.checkImport();
+
+    checkBuild();
+    document.addEventListener('visibilitychange', checkBuild);
+    setInterval(checkBuild, 600000);
   }
 
   return { registerPage, show, route, boot, esc, fmt, dir, name, sub, KR, ticker, isKR, kindOf, curOf, priceText, logo, icon,

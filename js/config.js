@@ -13,6 +13,7 @@ window.AppConfig = {
     theme:     'invst_theme',       // "dark" | "light"
     news:      'invst_news',        // 뉴스 캐시
     rank:      'invst_rank',        // 순위 탭 마지막 선택
+    names:     'invst_names',       // 이름표에 아직 없는 내 종목의 이름 {"0158J0": "제논"}
   },
 
   /* 자동 갱신 간격(초) — 화면이 보일 때만 돈다 */

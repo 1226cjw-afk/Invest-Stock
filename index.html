@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>INVST://STOCK</title>
+<!-- build 와 ?v= 는 node tools/stamp.js 가 채운다. 손으로 고치지 말 것 -->
+<meta name="build" content="bd3aea99">
 <meta name="description" content="국내·미국 증시와 내 종목을 한 화면에서 보는 투자 참고 페이지">
 <!-- 저장된 밝기를 그리기 전에 적용해 깜빡임을 막는다 -->
 <script>try{if(JSON.parse(localStorage.getItem('invst_theme'))==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
@@ -20,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=4af01d9d">
 </head>
 <body>
 
@@ -45,22 +47,22 @@
 </footer>
 
 <!-- 로드 순서: 설정·이름·리포트(데이터) → 코어 → 데이터 요청 → 그림 부품 → 종목 창 → 지수 띠 → AI 연결 → 화면 → 부팅 -->
-<script src="js/config.js"></script>
-<script src="js/names.js"></script>
-<script src="js/names-kr.js"></script>
-<script src="js/reports-data.js"></script>
-<script src="js/core.js"></script>
-<script src="js/data.js"></script>
-<script src="js/widgets.js"></script>
-<script src="js/detail.js"></script>
-<script src="js/strip.js"></script>
-<script src="js/ai-client.js"></script>
-<script src="js/pages/home.js"></script>
-<script src="js/pages/mine.js"></script>
-<script src="js/pages/rank.js"></script>
-<script src="js/pages/sector.js"></script>
-<script src="js/pages/chart.js"></script>
-<script src="js/pages/reports.js"></script>
+<script src="js/config.js?v=413b3626"></script>
+<script src="js/names.js?v=44d610ed"></script>
+<script src="js/names-kr.js?v=90525534"></script>
+<script src="js/reports-data.js?v=095ab6b5"></script>
+<script src="js/core.js?v=9f97691a"></script>
+<script src="js/data.js?v=60abb0b5"></script>
+<script src="js/widgets.js?v=cf07a386"></script>
+<script src="js/detail.js?v=f07e154e"></script>
+<script src="js/strip.js?v=51999977"></script>
+<script src="js/ai-client.js?v=eb07a534"></script>
+<script src="js/pages/home.js?v=7aaeb216"></script>
+<script src="js/pages/mine.js?v=867101b9"></script>
+<script src="js/pages/rank.js?v=41af25f8"></script>
+<script src="js/pages/sector.js?v=8cc41524"></script>
+<script src="js/pages/chart.js?v=7f0c080e"></script>
+<script src="js/pages/reports.js?v=4022c058"></script>
 <script>App.boot();</script>
 </body>
 </html>

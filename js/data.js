@@ -70,6 +70,10 @@ window.AppData = (function () {
       try {
         (await rows(baseSyms().concat(App.watch.list()), Q_COLS)).forEach((v, k) => quotes.set(k, v));
         quotesAt = Date.now(); quotesErr = null;
+        /* 이름표에 없는 내 종목(새로 상장 등)은 받은 이름을 적어 둔다 → 다음에 시세를 못 받아도 이름이 나온다 */
+        const learned = {};
+        App.watch.list().forEach(s => { const q = quotes.get(s), nm = App.isKR(s) && q && q.description && App.name(s, q.description); if (nm && App.name(s) !== nm) learned[App.ticker(s)] = nm; });
+        if (Object.keys(learned).length) App.store.set(C.STORAGE.names, { ...App.store.get(C.STORAGE.names, {}), ...learned });
       } catch (e) { quotesErr = e; }
       qBusy = null;
       App.emit('quotes');

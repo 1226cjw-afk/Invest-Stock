@@ -53,7 +53,7 @@
      sources: [{ url: "...", title: "..." }]
    },
    ```
-   이 파일은 유효한 JS여야 페이지가 열린다. 수정 후 문법이 깨지지 않았는지 확인할 것.
+   이 파일은 유효한 JS여야 페이지가 열린다. 수정 후 `node tools/stamp.js && node tools/check.js` 로 버전 표시를 갱신하고 문법이 깨지지 않았는지 확인할 것.
 4. 리포트 전문을 채팅에도 그대로 출력.
 5. **git 커밋 + 푸시** — 리모트: https://github.com/1226cjw-afk/Invest-Stock (public).
    커밋 메시지 예: `리포트: 2026-07-08 코스피 급락 분석`. 코드 수정 시에도 작업 단위로 커밋·푸시.
@@ -64,7 +64,9 @@
 
 - 한글 파일은 Read 도구로 읽을 것 (PowerShell `Get-Content`는 인코딩 깨짐).
 - API 키·비밀값을 코드/리포트에 절대 저장하지 말 것 (키는 브라우저 localStorage에만).
-- **고친 뒤 `node tools/check.js`** — 문법·파일 등록·문구·휴장 판정·일정·리포트 형식을 1초 안에 본다. 그다음 브라우저 확인.
+- **커밋 전에 `node tools/stamp.js && node tools/check.js`.** stamp 는 css·js 주소에 버전 표시(`?v=`)를 붙인다 — 빼먹으면 배포 후 10분간
+  옛 파일과 새 파일이 섞여 화면이 비거나 옛 내용이 보인다(2026-12-25 실제 발생). 열려 있던 화면은 `<meta name="build">` 를 비교해 스스로 새로고침한다.
+- `check.js` 는 문법·파일 등록·문구·휴장 판정·일정·리포트 형식을 1초 안에 본다. 그다음 브라우저 확인.
 - 일정표는 2027-12-31 에 끝난다. 끝나기 45일 전부터 `check.js` 가 알려준다. 날짜는 공식 페이지(BLS·Fed·한국은행·거래소)로 확인하고 넣을 것.
 - `index.html` 의 script 순서를 지킬 것: config → names → names-kr → reports-data → core → data → widgets → detail → strip → ai-client → pages → `App.boot()`.
 - 로컬 서버는 `node serve.js`(:8804, Python 없음). 종목 창 바로 열기: `?sym=KRX:005930`.

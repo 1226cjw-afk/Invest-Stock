@@ -45,6 +45,7 @@ js/strip.js         위쪽 지수 띠, 연결 끊김 안내
 js/ai-client.js     Claude API 호출(지금은 쓰는 화면 없음 — 웹 확장 대비 보존)
 js/pages/*.js       화면 1개 = 파일 1개
 tools/check.js      계산·문구·일정 자동 점검 (node tools/check.js)
+tools/stamp.js      버전 표시 갱신, 커밋 전에 매번 (node tools/stamp.js)
 tools/make-names.js 국내 종목 이름표 새로 받기
 tools/make-icons.js 홈 화면 아이콘 생성
 ```
