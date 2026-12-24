@@ -1,147 +1,75 @@
-# INVST://STOCK — 투자 참조 터미널
+# INVST://STOCK — 투자 참고 페이지
 
-미국·국내 주식을 한 화면에서 참조하기 위한 로컬 웹페이지.
-TradingView 무료 위젯(시세·히트맵·스크리너·차트·기술적 분석)과
-Claude API(웹 검색 기반 급등락 원인 분석)를 조합했다.
+국내·미국 증시와 내 종목을 한 화면에서 보는 개인용 웹페이지. 서버도 빌드도 없는 정적 페이지다.
 
-> ⚠ 모든 정보는 투자 **참고용**이다. 기술적 시그널·AI 분석 모두 매매 권유가 아니다.
+- 배포본: https://1226cjw-afk.github.io/Invest-Stock/ (`main` 에 푸시하면 1~2분 뒤 자동 반영)
+- 로컬: `index.html` 더블클릭. 또는 `node serve.js` → http://localhost:8804
 
-## 실행 방법
+> 모든 내용은 투자 **참고용**이다. 매매 신호도 AI 리포트도 매매 권유가 아니다.
 
-- **그냥 쓰기**: `index.html` 더블클릭.
-- **위젯/AI 호출이 안 뜰 때** (브라우저의 file:// 제한 등): 로컬 서버로 실행.
+## 화면
+
+| 화면 | 내용 |
+|---|---|
+| 홈 | 국내·미국 시장을 한 문장으로 요약 + 종목 등락 분포 · 내 종목 · 많이 움직인 종목 · 일정 · 뉴스 · 환율/금리/해외 |
+| 내 종목 | 관심·보유 종목의 시세, 1년 가격 위치, 기간별 매매 신호, 평가손익. 기기 간 옮기기 링크 |
+| 순위 | 많이 오른/내린 · 거래대금 · 거래 급증 · 52주 신고가/신저가 · 고배당 · 저PER · 시가총액 |
+| 업종 | 업종별 평균 등락 + 종목 지도(국내·미국 같은 색 기준). 업종을 누르면 그 업종만 확대 |
+| 지수 | 주요 지수·환율·금리·원자재의 지금 값과 차트 |
+| 리포트 | Claude Code 세션에서 저장한 시장 분석 |
+
+어디서나: 위쪽 **종목 검색**(단축키 `/`), 종목을 누르면 **종목 창**(차트·수익률·1년 범위·매매 신호·PER 등),
+별표로 내 종목에 담기, 밝은/어두운 화면 전환. 폰에서는 아래쪽 탭으로 이동하고 뒤로 가기로 창이 닫힌다.
+
+내 종목·매수가는 **각 브라우저에만** 저장된다. 다른 기기로는 ‘내 종목 → 기기 간 옮기기’ 링크로 복사한다
+(내용이 주소의 `#` 뒤에 들어가 서버로 전송되지 않는다. 매수가가 담기니 남에게 보내지 말 것).
+
+### API 키 없이 AI 분석 쓰기
+이 폴더에서 Claude Code를 열고 "오늘 코스피 왜 빠졌는지 분석해줘"처럼 물으면 웹 검색으로 리포트를 쓰고
+`reports/`(원본)와 `js/reports-data.js`(화면용)에 저장한다. 규칙은 `CLAUDE.md`.
+
+## 폴더 구조
+
+```
+index.html          뼈대와 스크립트 로드 순서
+css/app.css         색·글꼴 토큰(:root) + 전체 스타일
+js/config.js        ★ 심볼·목록·조건·일정·휴장일 (로직 없음)
+js/names.js         종목 표시 이름 (법인명 → 부르는 이름, 미국 티커 → 한글)
+js/reports-data.js  AI 리포트
+js/core.js          App: 화면 등록·이동, 창, 저장, 숫자 표기, 장 운영 상태
+js/data.js          AppData: 시세 요청과 계산(분포·업종·한 줄 요약·일정·뉴스·검색)
+js/widgets.js       차트, 매매 신호, 종목 지도, 리포트 변환
+js/detail.js        종목 창 · 검색 창 · 목록 창
+js/strip.js         위쪽 지수 띠, 연결 끊김 안내
+js/ai-client.js     Claude API 호출(지금은 쓰는 화면 없음 — 웹 확장 대비 보존)
+js/pages/*.js       화면 1개 = 파일 1개
+tools/check.js      계산·문구·일정 자동 점검 (node tools/check.js)
+tools/make-icons.js 홈 화면 아이콘 생성
+```
+
+ES module 대신 전역(`App`·`AppData`·`AppConfig`)을 쓰는 이유: 더블클릭(`file://`)으로 열면 브라우저가 module 을 막는다.
+
+## 고치는 법
+
+- **지수·심볼·순위 조건·업종 이름**: `js/config.js`. 한국은 `KRX:005930`, 미국은 `NASDAQ:NVDA`·`NYSE:KO` 형식.
+- **종목 이름 표기**: `js/names.js`.
+- **일정·휴장일 (매년 12월)**: `config.js` 의 `CALENDAR` 에 다음 해 날짜를 넣고 `until` 을 바꾼다. 끝나기 45일 전부터 `tools/check.js` 가 알려준다.
+- **새 화면**: `js/pages/이름.js` 를 만들고 `index.html` 에 script 한 줄.
+  ```js
+  (function () {
+    App.registerPage({
+      id: 'my', label: '내 화면', icon: 'chart', order: 70,
+      html: '<header class="ph"><h1>내 화면</h1></header><div id="my-box"></div>',
+      init() { App.chart('my-box', 'NASDAQ:NVDA'); },   // 처음 열 때 1회. 국내 종목은 알아서 네이버 차트로 바뀐다
+      show() {},                                        // 열릴 때마다
+    });
+  })();
   ```
-  cd C:\Users\1226c\Projects\Invest-Stock
-  node serve.js
-  ```
-  → 브라우저에서 `http://localhost:8804`
-  (이 PC에는 Python이 설치되어 있지 않아 Node 기반 `serve.js`를 동봉함)
+- **색**: `css/app.css` 의 `:root`(어두운 화면)와 `[data-theme=light]`. 색은 오르내림에만 쓴다.
 
-숫자키 `1`~`7`로 탭 전환.
+## 데이터 출처와 한계
 
-## 화면 구성
-
-| # | 탭 | 내용 |
-|---|---|---|
-| 1 | 대시보드 | 글로벌 지수/환율/원자재 오버뷰 · 경제 캘린더 · 시장 뉴스 |
-| 2 | 미국 섹터맵 | S&P 500 섹터 히트맵 — TradingView 위젯 (나스닥100·다우 등 전환) |
-| 3 | 국내 섹터맵 | 코스피/코스닥 섹터 트리맵 — **자체 구현** (스캐너 API + squarified treemap, 타일 클릭 = 상세 팝업, 빨강=상승/파랑=하락) |
-| 4 | 핫 종목 | 급등/급락/거래량/시총 자체 테이블 — **종목 클릭 시 페이지 안 팝업**(차트+시그널)으로 상세 확인 |
-| 5 | 지수 차트 | 주요 지수·금리·환율·원자재 고급 차트 (국내 지수는 네이버 금융 차트 이미지) |
-| 6 | AI 리포트 | Claude Code 세션에서 분석·저장한 리포트 보관함 (API 키 불필요) |
-| 7 | 매매 시그널 | 기술적 분석 게이지(적극매수~적극매도) + 전 주기(1분~1달) 한눈 보기 + 관심목록 보드 — 자체 렌더 |
-
-### API 키 없이 AI 분석 쓰는 법 (권장 워크플로)
-이 폴더에서 Claude Code를 열고 "오늘 코스피 왜 빠졌는지 분석해줘"처럼 물어보면,
-Claude Code가 웹 검색으로 리포트를 작성한 뒤 `reports/`(마크다운 원본)와
-`js/reports-data.js`(페이지 표시용)에 자동 저장한다 — 규칙은 `CLAUDE.md`에 정의.
-저장 후 페이지를 새로고침하면 **AI 리포트 탭**에서 볼 수 있다.
-
-헤더에는 KST/ET 시계와 KRX·NYSE 장 운영 상태(프리장/정규장/애프터장)가 실시간 표시된다
-(공휴일은 미반영 — 요일·시간 기준).
-
-## 폴더 구조 (확장을 전제로 설계)
-
-```
-Invest-Stock/
-├── index.html            # 뼈대만. 탭/섹션은 페이지 모듈이 자동 생성
-├── css/
-│   └── terminal.css      # 디자인 토큰(:root) + 컴포넌트 스타일
-├── js/
-│   ├── config.js         # ★ 심볼·목록·기본값 전부 여기 (로직 없음)
-│   ├── core.js           # 페이지 레지스트리·위젯 팩토리·시계·유틸
-│   ├── ai-client.js      # Claude API 호출 (프롬프트·응답 파싱 분리)
-│   └── pages/            # 화면 모듈 — 파일 1개 = 탭 1개
-│       ├── dashboard.js
-│       ├── sectors.js
-│       ├── hot.js
-│       ├── charts.js
-│       ├── reports.js
-│       └── signals.js
-└── README.md
-```
-
-> ES module 대신 전역 네임스페이스(`App`, `AppConfig`, `AiClient`)를 쓴 이유:
-> `file://` 로 더블클릭 실행할 때 브라우저가 `type="module"`을 차단하기 때문.
-> 로컬 서버로만 쓸 거라면 module로 바꿔도 무방하다.
-
-## 확장 가이드
-
-### 1. 심볼/목록 추가 — `js/config.js`만 수정
-- 티커 테이프: `TAPE_SYMBOLS`
-- 대시보드 오버뷰 탭: `OVERVIEW_TABS`
-- 지수 차트 사이드바: `CHART_GROUPS`
-- AI 분석 프리셋: `AI_TARGETS`
-- 기본 관심목록: `DEFAULT_WATCHLIST`
-
-한국 종목 심볼 형식은 `KRX:종목코드`(예: 삼성전자 `KRX:005930`),
-미국은 `거래소:티커`(예: `NASDAQ:NVDA`, `NYSE:KO`).
-
-### 2. 새 탭(화면) 추가 — 파일 1개 + script 태그 1줄
-`js/pages/mypage.js`:
-```js
-(function () {
-  App.registerPage({
-    id: 'mypage',            // 고유 id → 섹션 id는 page-mypage
-    label: '내 화면',         // 탭 이름
-    order: 80,               // 탭 정렬 순서
-    html: `<div class="panel h-full">
-             <div class="panel-hd"><h2>제목</h2></div>
-             <div class="panel-bd" id="w-my"></div>
-           </div>`,
-    init() {                 // 탭 첫 진입 시 1회 실행 (lazy load)
-      // ⚠ KRX:* 는 위젯에서 막힌다 → 국내 종목은 App.krxChart('w-my', 'KRX:005930')
-      App.tv('w-my', 'advanced-chart', { autosize: true, symbol: 'NASDAQ:NVDA', theme: 'dark', locale: 'kr' });
-    },
-  });
-})();
-```
-그리고 `index.html`의 페이지 스크립트 목록에 `<script src="js/pages/mypage.js"></script>` 추가. 끝.
-
-### 3. TradingView 위젯 추가
-`App.tv(컨테이너id, 위젯이름, 설정객체)` 한 줄이면 된다.
-위젯 이름은 embed 스크립트 파일명 기준: `advanced-chart`, `stock-heatmap`, `screener`,
-`market-overview`, `technical-analysis`, `timeline`, `events`, `symbol-info`, `ticker-tape` 등.
-전체 목록·옵션: https://www.tradingview.com/widget-docs/widgets/
-
-### 4. 테마 변경
-`css/terminal.css` 상단 `:root` 디자인 토큰만 바꾸면 전체 적용.
-(참고: 한국 관례에 맞춰 `--up`=빨강, `--down`=파랑)
-
-### 5. 정식 웹 서비스로 발전시킬 때 (로드맵)
-
-1. **API 키 보안 (필수)** — 지금은 개인 로컬용이라 브라우저에서 Anthropic API를
-   직접 호출한다(`anthropic-dangerous-direct-browser-access`). 여러 사람이 접속하는
-   서버에 배포하면 키가 노출되므로, 반드시 백엔드 프록시(예: `POST /api/analyze`)를
-   만들어 키를 서버 환경변수로 옮기고 `config.js`의 `AI.endpoint`만 교체할 것.
-   `ai-client.js`의 프롬프트/응답 파싱 로직은 그대로 서버로 이식 가능.
-2. **프레임워크 이식** — `config.js`(데이터), `ai-client.js`(API), 각 페이지 모듈(화면)이
-   이미 분리되어 있어 React/Next.js 컴포넌트로 1:1 대응된다.
-   TradingView 위젯은 React에서도 동일한 embed 스크립트 방식을 쓴다.
-3. **데이터 소스 업그레이드(선택)** — 위젯 대신 원시 데이터가 필요해지면:
-   국내(KRX 정보데이터시스템 API, 한국투자증권 OpenAPI), 미국(yfinance, Polygon, Finnhub) 등을
-   백엔드에서 수집해 자체 차트/알림으로 확장.
-4. **추가 아이디어** — 관심목록 서버 동기화(로그인), 급등락 자동 감지 + AI 분석 자동 실행,
-   텔레그램/이메일 알림, 종목별 AI 분석(재무제표 + 뉴스), 백테스트 화면.
-
-## 알아두면 좋은 것
-
-- TradingView 무료 위젯 시세는 거래소에 따라 **지연 시세**일 수 있다.
-- **TradingView 무료 위젯은 KRX 전 종목·지수와 일부 TVC 심볼(VIX·US10Y·DXY·RUT·NI225·HSI·UKX)을
-  "TradingView에서만 사용할 수 있습니다"로 막는다** (2026-10-08 확인 — 차트·티커·오버뷰 공통).
-  대체 심볼 목록은 `config.js` 상단 주석. 국내 차트는 네이버 금융 차트 이미지(`App.krxChart`),
-  기술적 분석은 스캐너 `Recommend.All|MA|Other` 컬럼으로 직접 그린다(`App.taWidget`).
-  스캐너 API 자체는 이 제한과 무관하다.
-- **TradingView embed 히트맵 위젯은 한국 데이터셋을 지원하지 않는다** (`dataSource:"KOSPI"` 등을
-  넣어도 조용히 SPX500으로 폴백 — 2026-07-08 headless 렌더 대조 실험으로 확인. NASDAQ100은
-  정상 적용되므로 설정 전달 문제가 아니라 임베드 앱의 값 거부). 그래서 국내 섹터맵은
-  스캐너 API + 자체 squarified treemap으로 구현했다 (`js/pages/sectors.js`,
-  설정은 `config.js`의 `KR_HEATMAP` — 지수 목록·표시 종목 수·색 스케일·섹터 한글 매핑).
-  미국용 위젯 dataSource: `SPX500·NASDAQ100·NASDAQCOMPOSITE·DJDJI·AllUSA` (`HEATMAP_SETS.us`).
-- 핫 종목·국내 섹터맵은 TradingView 공개 스캐너 API(`scanner.tradingview.com/{market}/scan`)를
-  직접 호출한다(`options.lang:"ko"`로 한글 종목명). 필터·정렬 프리셋은 `config.js`의 `SCANNER`.
-  **주의: fetch에 `content-type` 헤더를 붙이면 안 된다** — 스캐너의 CORS 허용 헤더 목록에
-  content-type이 없어 preflight에서 거부됨(Failed to fetch). 헤더 없이 보내는 단순 요청은
-  preflight이 없어 file://·localhost 모두 통과 (2026-07-08 확인).
-- AI 분석은 `claude-opus-4-8` + 웹 검색 도구를 사용하며, 1회당 검색 횟수 최대 8회
-  (`config.js`의 `AI.maxWebSearches`로 조절). 호출 비용은 Anthropic 콘솔에서 확인.
+- 시세·순위·매매 신호: TradingView 공개 스캐너 API. 국내 20분, 미국 15분까지 늦을 수 있다.
+- 미국·해외 차트: TradingView 무료 위젯. 국내 차트: 네이버 금융 **이미지**(확대·지표 추가 불가).
+- 뉴스: 연합뉴스·매일경제·한국경제 RSS 를 rss2json.com 이 중계한다(브라우저가 직접 못 받음). 중계가 멈추면 네이버 증권 링크로 대신한다.
+- 다른 사람도 쓰는 서비스로 키우려면: 자체 중계 서버(국내 캔들·뉴스·AI 키 보관)가 먼저 필요하다.

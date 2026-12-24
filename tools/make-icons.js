@@ -2,16 +2,18 @@
    이 PC에는 Python·이미지 툴이 없어서 Node 내장 zlib 만으로 PNG를 직접 인코딩한다.
    색을 바꾸려면 아래 COLORS 만 고치고 `node tools/make-icons.js` 실행.
 
-   디자인: 어두운 패널 배경 + 앰버 상승 막대 4개.
+   디자인: 홈 화면의 등락 분포 막대(내린 종목 파랑 · 그대로 회색 · 오른 종목 빨강).
    maskable 아이콘은 가장자리가 잘릴 수 있으므로 내용은 중앙 안전영역(약 60%) 안에 둔다. */
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
 const COLORS = {
-  bg:   [0x0d, 0x11, 0x17],   // --panel
-  bar:  [0xf0, 0xa5, 0x00],   // --amber
-  base: [0x2b, 0x35, 0x42],   // --line-hi
+  bg:   [0x1c, 0x1e, 0x22],   // --ground
+  dn:   [0x4b, 0x8f, 0xf0],   // --dn-m
+  flat: [0x6d, 0x73, 0x7c],   // --flat-m
+  up:   [0xe5, 0x53, 0x4d],   // --up-m
+  base: [0xf3, 0xf3, 0xf0],   // --ink
 };
 
 /* ── 최소 PNG 인코더 (color type 2 = truecolor RGB) ── */
@@ -85,14 +87,14 @@ function drawIcon(S) {
   const areaH = S - pad * 2;
   const baseY = pad + areaH;
 
-  const n = 4;
+  const bars = [['dn', 0.4], ['dn', 0.74], ['flat', 0.3], ['up', 1], ['up', 0.56]];
+  const n = bars.length;
   const gap = areaW * 0.09;
   const barW = (areaW - gap * (n - 1)) / n;
-  const ratios = [0.34, 0.56, 0.78, 1.0];   // 우상향
 
-  ratios.forEach((r, i) => {
+  bars.forEach(([k, r], i) => {
     const h = areaH * r;
-    rect(pad + i * (barW + gap), baseY - h, barW, h, COLORS.bar);
+    rect(pad + i * (barW + gap), baseY - h, barW, h, COLORS[k]);
   });
 
   /* 바닥선 */

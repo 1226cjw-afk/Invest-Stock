@@ -1,11 +1,14 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>INVST://STOCK — 투자 참조 터미널</title>
+<title>INVST://STOCK</title>
+<meta name="description" content="국내·미국 증시와 내 종목을 한 화면에서 보는 투자 참고 페이지">
+<!-- 저장된 밝기를 그리기 전에 적용해 깜빡임을 막는다 -->
+<script>try{if(JSON.parse(localStorage.getItem('invst_theme'))==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
 <!-- 모바일: 브라우저 상단바 색 맞춤 + 홈 화면에 추가하면 전체화면 앱처럼 실행 -->
-<meta name="theme-color" content="#07090c">
+<meta name="theme-color" content="#1c1e22">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,51 +16,50 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://scanner.tradingview.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/terminal.css">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 
-<header>
-  <div>
-    <div class="logo"><span class="a">INVST</span><span class="dim">://</span>STOCK</div>
-    <div class="logo-sub">INVESTMENT REFERENCE TERMINAL</div>
-  </div>
-  <div class="sessions">
-    <span class="badge" id="badge-krx"><span class="dot"></span><b>KRX</b> —</span>
-    <span class="badge" id="badge-nyse"><span class="dot"></span><b>NYSE</b> —</span>
-  </div>
-  <div class="clock" id="clock">—</div>
+<header class="top">
+  <a class="brand" href="#home" aria-label="INVST 홈">INVST</a>
+  <!-- 화면 버튼은 js/pages/* 의 registerPage()로부터 자동 생성됩니다 -->
+  <nav id="nav" aria-label="화면"></nav>
+  <button class="find" id="find"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.500 4.500"/></svg><span>종목 검색</span></button>
+  <button class="ib" id="theme-btn"></button>
 </header>
 
-<div id="tape"></div>
+<div class="strip" id="strip" role="group" aria-label="주요 지수"></div>
+<div class="netfail" id="netfail" role="alert" hidden></div>
 
-<!-- 시장 폭 스트립: 내용은 js/breadth.js가 채웁니다 (모든 탭에서 항상 보임) -->
-<div id="breadth" class="bd-strip"></div>
-
-<!-- 탭 버튼과 페이지 섹션은 js/pages/* 의 registerPage()로부터 자동 생성됩니다 -->
-<nav id="nav"></nav>
 <main id="main"></main>
 
+<nav class="tabbar" id="tabbar" aria-label="화면"></nav>
+
 <footer>
-  데이터: <a href="https://www.tradingview.com/" target="_blank">TradingView</a> 무료 위젯·스캐너 (지연 시세 포함 가능) · 국내 차트: <a href="https://m.stock.naver.com/" target="_blank">네이버 금융</a> · AI 리포트: Claude 웹 검색 분석<br>
-  <b>⚠ 본 페이지의 모든 정보(기술적 시그널·AI 분석 포함)는 투자 참고 자료일 뿐 매수·매도 권유가 아니며, 투자의 최종 판단과 책임은 본인에게 있습니다.</b>
+  <p>시세는 국내 20분, 미국 15분까지 늦을 수 있습니다. 매매 신호와 AI 리포트를 포함한 모든 내용은 참고 자료이며, 투자 판단과 책임은 본인에게 있습니다.</p>
+  <p>시세 <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>, 국내 차트 <a href="https://m.stock.naver.com/" target="_blank" rel="noopener">네이버 금융</a>, 뉴스 연합뉴스·매일경제·한국경제</p>
 </footer>
 
-<!-- 로드 순서: 설정 → 데이터 → 코어 → 전역 위젯 → AI 클라이언트 → 페이지 모듈 → 부팅 -->
+<!-- 로드 순서: 설정·이름·리포트(데이터) → 코어 → 데이터 요청 → 그림 부품 → 종목 창 → 지수 띠 → AI 연결 → 화면 → 부팅 -->
 <script src="js/config.js"></script>
+<script src="js/names.js"></script>
 <script src="js/reports-data.js"></script>
 <script src="js/core.js"></script>
-<script src="js/breadth.js"></script>
+<script src="js/data.js"></script>
+<script src="js/widgets.js"></script>
+<script src="js/detail.js"></script>
+<script src="js/strip.js"></script>
 <script src="js/ai-client.js"></script>
-<script src="js/pages/dashboard.js"></script>
-<script src="js/pages/sectors.js"></script>
-<script src="js/pages/hot.js"></script>
-<script src="js/pages/charts.js"></script>
+<script src="js/pages/home.js"></script>
+<script src="js/pages/mine.js"></script>
+<script src="js/pages/rank.js"></script>
+<script src="js/pages/sector.js"></script>
+<script src="js/pages/chart.js"></script>
 <script src="js/pages/reports.js"></script>
-<script src="js/pages/signals.js"></script>
 <script>App.boot();</script>
 </body>
 </html>

@@ -1,24 +1,29 @@
-# INVST://STOCK — 투자 참조 터미널
+# INVST://STOCK — 투자 참고 페이지
 
 > **사용자에게 보이는 글은 전부 한국어로** — 최종 보고뿐 아니라 도구 호출 사이 한 줄 설명·질문·표까지. 코드 식별자·경로·명령어만 그대로 둔다. (폰·웹 클라우드 세션엔 PC의 공통 지침이 전달되지 않아 여기에 적는다)
 
-로컬 주식투자 참조 페이지. `index.html` 더블클릭으로 실행(file:// 기준이므로 **ES module 금지**, 전역 네임스페이스 `App`/`AppConfig`/`AiClient` 유지). 구조·확장 가이드는 `README.md` 참조.
+로컬 주식투자 참조 페이지. `index.html` 더블클릭으로 실행(file:// 기준이므로 **ES module 금지**, 전역 네임스페이스 `App`/`AppData`/`AppConfig`/`AiClient` 유지). 구조·확장 가이드는 `README.md` 참조.
 
-## 구조 요약
+## 구조 요약 (2026-12-25 전면 개편)
 
-- `js/config.js` — 심볼·목록·필터·프리셋 전부 여기 (로직 없음). 종목/탭 데이터 수정은 이 파일만.
-- `js/core.js` — 페이지 레지스트리, `App.tv(id,위젯,설정)` 위젯 팩토리, `App.openSymbolModal(sym,name)` 공용 상세 팝업, `App.store`,
-  자체 시세박스 `App.renderQuoteBox`(내부 `App.fetchQuote`) · 여러 종목 일괄 조회 `App.fetchQuotes`
-  (시장별 병렬 — 대시보드 요약 카드가 사용) · 심볼→스캐너 시장 판별 `App.scanRegion`
-  (KRX=korea, FX_IDC/FOREXCOM=forex, BINANCE=crypto, 나머지=america) ·
-  주기 셀렉트 `App.intervalSelect` · 포맷터 `App.fmt` ·
-  자체 기술적 분석 게이지 `App.taWidget(id,sym,주기)`(스캐너 `Recommend.*`, 위젯 아님 — Promise로 `{desc,iv}` 반환) ·
-  국내 차트 `App.krxChart(id,sym)`(네이버 금융 차트 이미지 — KRX는 TV 위젯이 막음).
-- `js/breadth.js` — 헤더 티커 아래 **시장 폭 스트립**(전역, 탭 아님). 지수 구성종목을 통째로 받아
-  상승/보합/하락 종목 수·거래대금·상한가를 직접 집계하고 시장 온도(상승÷(상승+하락)×100)를 낸다.
-  세그먼트를 누르면 `AppHot.goto(시장, 지수)`로 핫 종목 탭이 그 지수로 열림. 설정은 `AppConfig.BREADTH`.
-- `js/pages/*.js` — 화면 모듈. **새 탭 = 파일 1개(`App.registerPage({id,label,order,html,init})`) + index.html에 script 태그 1줄.**
-- `js/ai-client.js` — Claude API 호출 격리. 현재 사용하는 페이지 없음(AI분석 탭 2026-07-11 삭제) — 웹 확장 대비 보존, 삭제 금지.
+화면 6개: 홈 `#home` · 내 종목 `#mine` · 순위 `#rank` · 업종 `#sector/kr|us[/업종]` · 지수 `#chart` · 리포트 `#reports`.
+예전 주소(`#dash·#us·#kr·#hot·#sig`)도 이어진다(`core.js` 의 `ALIAS`).
+
+- `js/config.js` — 심볼·순위 조건·업종 이름·**일정과 휴장일(CALENDAR)** 전부 여기 (로직 없음).
+- `js/names.js` — 표시 이름. 스캐너는 법인명(`에스케이하이닉스보통주`)을 주므로 반드시 `App.name(sym, raw)` 를 거칠 것.
+- `js/core.js` (`App`) — 화면 등록·이동, 창(`App.openDialog`, 뒤로 가기로 닫힘), `App.watch`(내 종목·매수가), 이벤트
+  (`App.on('quotes'|'universe'|'watch'|'theme')`), 숫자 표기 `App.fmt`, 장 상태 `App.marketStatus`, 다시 그리기 `App.paint`(초점·스크롤 유지).
+- `js/data.js` (`AppData`) — 요청과 계산. `quotes`(Map), `universe(지수)`(구성종목 통째), `breadth`·`sectors`·`headline`(시장 한 줄)·`events`·`news`·검색.
+- `js/widgets.js` — `App.chart(el, sym)`(국내=네이버 이미지, 그 외=위젯), `App.treemap`, `App.sig`, `App.md`.
+- `js/detail.js` — `App.openSymbol(sym, name)` · `App.openSearch()` · `App.openList()`. 아무 요소에나 `data-sym` 을 붙이면 누를 때 종목 창이 열린다.
+- `js/pages/*.js` — **새 화면 = 파일 1개(`App.registerPage({id,label,icon,order,html,init,show})`) + index.html 에 script 1줄.**
+- `js/ai-client.js` — Claude API 호출 격리. 현재 쓰는 화면 없음 — 웹 확장 대비 보존, **삭제 금지**.
+
+### 디자인 원칙 — 어기면 화면의 뜻이 깨진다
+- **색은 오르내림에만 쓴다.** 빨강 = 상승, 파랑 = 하락(한국 관례). 선택·강조·버튼은 무채색 명암으로만.
+- 말은 쉬운 한국어로. 용어(PER 등)에는 `data-help` 설명을 붙인다. 종목 이름은 법인명이 아니라 부르는 이름으로.
+- 글꼴: 본문 IBM Plex Sans KR, 숫자 Barlow Semi Condensed(`.num`). 한글이 없는 고정폭 글꼴은 쓰지 말 것 — 한글이 깨져 보인다.
+- 폰에서 표를 옆으로 밀게 하지 말 것. `.rk`·`.my` 처럼 한 종목을 두세 줄로 접는다.
 
 ## ★ 시장 분석 요청 시 필수 워크플로
 
@@ -57,42 +62,45 @@
 
 - 한글 파일은 Read 도구로 읽을 것 (PowerShell `Get-Content`는 인코딩 깨짐).
 - API 키·비밀값을 코드/리포트에 절대 저장하지 말 것 (키는 브라우저 localStorage에만).
-- 페이지 스크립트를 추가하면 `index.html`의 로드 순서(설정 → 데이터 → 코어 → breadth → ai-client → pages)를 지킬 것.
-- 헤더 쪽에 줄을 더하거나 빼면 CSS 토큰 **`--chrome`**(고정 요소가 먹는 세로 높이)만 고치면 된다.
-  꽉 차는 패널들이 `calc(100vh - var(--chrome))`로 높이를 잡으므로 여기가 어긋나면 전 탭이 함께 어긋난다.
-- 색은 **한국 관례**: 상승 빨강(`--up`) · 하락 파랑(`--down`). 서구식 green-up으로 만들지 말 것.
-- 가로로 늘어나는 줄(`nav`·`.controls`·`.bd-strip`)은 모바일에서 **줄바꿈이 아니라 가로 스크롤**이
-  관례 — 버튼이 늘면 줄이 쌓여 본문을 가린다 (실측: 컨트롤이 4줄 191px까지 쌓여 표를 덮음).
-- JS 수정 후 `node --check <파일>`로 문법 확인. 로컬 서버는 `node serve.js`(:8804, Python 없음).
-- 특정 탭 바로 열기: `index.html#탭id` (예: `#kr`, `#hot`) · 종목 상세 팝업 바로 열기: `?sym=KRX:005930`.
-- TradingView 위젯 iframe **내부**의 문구·오역(차트 툴바 '날', 안내 팝업 등)은 우리가 못 고침 —
-  위젯 밖 대체 구현(자체 시세박스 `App.renderQuoteBox`, 주기 셀렉트 `App.intervalSelect`)을 쓸 것.
+- **고친 뒤 `node tools/check.js`** — 문법·파일 등록·문구·휴장 판정·일정·리포트 형식을 1초 안에 본다. 그다음 브라우저 확인.
+- 일정표는 2027-12-31 에 끝난다. 끝나기 45일 전부터 `check.js` 가 알려준다. 날짜는 공식 페이지(BLS·Fed·한국은행·거래소)로 확인하고 넣을 것.
+- `index.html` 의 script 순서를 지킬 것: config → names → reports-data → core → data → widgets → detail → strip → ai-client → pages → `App.boot()`.
+- 로컬 서버는 `node serve.js`(:8804, Python 없음). 종목 창 바로 열기: `?sym=KRX:005930`.
+- 내 종목 키 `invst_watchlist` 는 개편 전과 같은 형식이다. 바꾸면 사용자가 담아 둔 종목이 사라진다.
+- TradingView 위젯 iframe **내부**의 문구·오역은 못 고친다. 색만 CSS `filter: hue-rotate(205deg)`(`.tv-kr`)로 초록/빨강 → 빨강/파랑으로 돌렸다.
+  `overrides` 로 색을 바꾸면 무료 위젯에선 차트가 비어 버린다(2026-12-25 확인). 위젯 배경은 무채색이어야 돌려도 물들지 않는다.
 
 ## 데이터 소스 함정 (2026-07-08 확정)
+
+- **`global` 시장은 국내·미국·환율·금리·원자재·코인을 한 번에 받는다** (2026-12-25 확인, `TVC:US10Y`·`TVC:DXY`·`TVC:RUT` 포함).
+  ⚠ 단 **`Value.Traded`·`market_cap_basic` 은 달러로 환산돼 온다** — `currency` 는 KRW 라고 적혀 와서 삼성전자 시총이
+  8,649억원으로 보였다. 국내 종목의 금액은 `korea` 에 물을 것(`AppData.detail` 이 그렇게 한다).
+- **뉴스 RSS 는 브라우저가 직접 못 받는다**(CORS). `api.rss2json.com` 이 중계한다 — `pubDate` 는 UTC. TradingView 뉴스·경제 캘린더 API 도 막힌다.
+- 스캐너 이름 검색은 `KODEX` 는 되고 `코덱스` 는 안 된다. 미국 종목은 한글 이름을 모르므로 `names.js` 에서 먼저 찾는다.
 
 - **scanner.tradingview.com fetch에 `content-type` 헤더 금지** — CORS 허용 헤더 목록에 없어
   preflight에서 거부됨(Failed to fetch). 문자열 body만 보내는 단순 요청으로 호출할 것.
 - 스캐너는 단일 종목 시세(`symbols:{tickers:[…]}`)와 한글 이름 검색(`filter: description match`
-  + `options.lang:'ko'`)도 지원 (2026-07-11 확인) — 위젯 대체 시 `App.fetchQuote`/`App.renderQuoteBox` 사용.
+  + `options.lang:'ko'`)도 지원 (2026-07-11 확인) — `AppData.rows`·`AppData.searchRemote` 가 쓴다.
 - **거래대금 컬럼명은 `Value.Traded`** — `value_traded`·`turnover`·`total_value_traded`는 항상 `null`이
   오고 그 컬럼으로 정렬하면 **에러 없이 뒤죽박죽 결과**가 온다 (2026-08-03 확인).
 - **지수 구성종목 한정은 `symbols:{groups:[{type:'index',values:['KRX:KOSPI']}]}`로만 동작.**
   `filter`에 `left:'index'`를 넣으면 조용히 0건이 온다. `symbols.groups`와 `filter`는 함께 써도 됨.
 - `range:[0,1]`로 보내면 `totalCount`에 조건 충족 종목 수가 온다(시장 폭 카운트에 사용 가능).
-  다만 방향별로 요청이 나뉘므로, 구성종목을 통째로 받아 세는 편이 싸다 — `js/breadth.js` 참조
+  다만 방향별로 요청이 나뉘므로, 구성종목을 통째로 받아 세는 편이 싸다 — `AppData.universe` 참조
   (코스피 808종목 42KB · 코스닥 1727종목 89KB · SPX 28KB · NDX 6KB, 각 ~450ms).
 - **TradingView 무료 위젯은 KRX 전부 + 일부 TVC 심볼을 막는다 (2026-10-08 확인)** — 위젯 안에
   "TradingView에서만 사용할 수 있습니다"가 뜬다. 콘솔 에러도 네트워크 실패도 없어서 **스크린샷으로만 보인다**.
   막힘: `KRX:*`(종목·지수 전부) · `TVC:VIX/US10Y/DXY/RUT/NI225/HSI/UKX/SPX` · `SP:SPX` · `CBOE:*`.
   대체 확인: `CAPITALCOM:VIX`·`FRED:DGS10`·`CAPITALCOM:DXY`·`FOREXCOM:US2000/JP225/HKXHKD/UKXGBP`.
   위젯에 심볼을 추가할 땐 `test/`에 single-quote 위젯 격자 페이지를 만들어 스크린샷으로 먼저 확인할 것.
-  스캐너 API는 이 제한과 무관(현황 요약의 `TVC:VIX`·`KRX:*`는 정상).
+  스캐너 API는 이 제한과 무관. 차트용 대체 심볼은 `config.js` 의 `WIDGET_ALIAS`.
 - **국내 일봉 이력은 브라우저에서 못 받는다** — 야후(`query1.finance.yahoo.com`)·네이버 API 모두
   CORS 헤더가 없다(2026-10-08 확인). 그래서 `<img>`로 받는 네이버 차트 이미지
   `ssl.pstatic.net/imgfinance/chart/mobile/{day|candle/day|candle/week|candle/month}/{코드}_end.png`를 쓴다
   (종목은 6자리 코드, 지수는 `KOSPI`·`KOSDAQ`·`KPI200`). 진짜 캔들 데이터가 필요하면 Workers 프록시가 필요.
 - **TradingView embed 히트맵은 한국 데이터셋(KOSPI 등) 미지원** — 조용히 SPX500으로 폴백.
-  국내 섹터맵은 자체 트리맵(`js/pages/sectors.js`) 유지, 위젯으로 되돌리지 말 것.
+  업종 지도는 국내·미국 모두 자체 지도(`App.treemap`)다. 위젯으로 되돌리지 말 것(미국 위젯은 색도 초록=상승이라 뜻이 뒤집힌다).
 - 브라우저용 API 검증 시 curl POST 성공만 믿지 말 것 — preflight(OPTIONS +
   `Access-Control-Request-Headers`)를 별도 확인해야 브라우저 동작과 일치.
 - **렌더 검증 순서: ① 로컬 `node serve.js`에 CDP로 붙어 실데이터 확인 → ② 커밋·푸시 →
@@ -113,8 +121,8 @@
   `node serve.js`(:8804)에 붙이면 배포 전에 실데이터 렌더를 로컬에서 확인할 수 있다.
 - `--virtual-time-budget`은 웹소켓으로 실시간 연결을 유지하는 사이트에서 **영원히 끝나지 않는다**
   (가상 시간이 진행되지 않음). 그런 페이지는 실제 `setTimeout` 대기로 렌더를 기다릴 것.
-- 티커 테이프 위젯은 `displayMode:'adaptive'`면 좁은 화면에서 여러 줄로 쌓여 46px짜리 `#tape`를
-  넘쳐 아래 줄을 덮는다 → `'regular'` 고정 + `#tape{overflow:hidden}` (2026-08-03 390px 실측).
+- CDP 로 여러 탭을 동시에 띄우면 **뒤에 가려진 탭의 폰 크기 TradingView 차트가 빈 채로** 찍힌다(2026-12-25). 버그로 오인하지 말고
+  그 탭만 띄워 `Page.bringToFront` 후 다시 볼 것.
 
 ## PC ↔ 폰(클라우드) 동기화
 

@@ -1,554 +1,407 @@
 /* ═══════════════════════════════════════════════════════════
    INVST://STOCK — 코어
-   페이지 레지스트리 · TradingView 위젯 팩토리 · 시계/장세션 · 유틸
-   새 화면 추가 = js/pages/에 파일 하나 만들고 App.registerPage() 호출
+   화면 등록·주소(#) 이동 · 저장소 · 숫자/이름 표기 · 테마 · 창(dialog) · 부팅
+   새 화면 추가 = js/pages/ 에 파일 하나 만들고 App.registerPage() 호출
+
+   데이터 요청은 data.js, 차트·신호 그림은 widgets.js, 종목 창은 detail.js 에 있다.
 ═══════════════════════════════════════════════════════════ */
 window.App = (function () {
   const C = window.AppConfig;
-  const pages = [];          // {id, label, order, html, init}
+  const N = window.AppNames;
+  const pages = [];          // {id, label, icon, order, html, init, show}
   const loaded = {};
+  const $ = id => document.getElementById(id);
 
-  /* ── TradingView 위젯 팩토리 ─────────────────────── */
-  const DARK = { colorTheme: 'dark', locale: 'kr', isTransparent: true };
-
-  function tv(elId, name, config) {
-    const host = document.getElementById(elId);
-    if (!host) return;
-    host.innerHTML = '';
-    const wrap = document.createElement('div');
-    wrap.className = 'tradingview-widget-container';
-    wrap.style.cssText = 'height:100%;width:100%';
-    const inner = document.createElement('div');
-    inner.className = 'tradingview-widget-container__widget';
-    inner.style.cssText = 'height:100%;width:100%';
-    wrap.appendChild(inner);
-    const s = document.createElement('script');
-    s.type = 'text/javascript';
-    s.async = true;
-    s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-' + name + '.js';
-    s.text = JSON.stringify(config);
-    wrap.appendChild(s);
-    host.appendChild(wrap);
-  }
-
-  /* ── 유틸 ────────────────────────────────────────── */
+  /* ── 문자열 ──────────────────────────────────────── */
   function esc(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  /* 가격·시총·거래량 포맷터 (핫 종목 테이블·시세 박스 공용) */
+
+  /* ── 숫자 표기 ───────────────────────────────────── */
+  const group = (v, d) => v.toLocaleString('ko-KR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  /* 큰 금액을 조·억으로. 달러도 T/B 대신 "3.4조 달러"처럼 읽을 수 있게 쓴다 */
+  function big(v) {
+    const a = Math.abs(v);
+    if (a >= 1e14) return group(v / 1e12, 0) + '조';
+    if (a >= 1e12) return group(v / 1e12, 1) + '조';
+    if (a >= 1e10) return group(v / 1e8, 0) + '억';
+    if (a >= 1e8) return group(v / 1e8, 1) + '억';
+    if (a >= 1e4) return group(v / 1e4, 0) + '만';
+    return group(v, 0);
+  }
+  const isWon = cur => cur === 'KRW';
   const fmt = {
+    big,
     price(v, cur) {
-      if (v == null) return '—';
-      return cur === 'KRW'
-        ? Math.round(v).toLocaleString('ko-KR') + '원'
-        : '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (v == null) return '–';
+      if (isWon(cur)) return group(v, 0) + '원';
+      const d = Math.abs(v) < 1 ? 4 : 2;
+      return '$' + v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
     },
-    cap(v, cur) {
-      if (!v) return '—';
-      if (cur === 'KRW') {
-        if (v >= 1e12) return (v / 1e12).toFixed(1) + '조';
-        return Math.round(v / 1e8).toLocaleString('ko-KR') + '억';
-      }
-      if (v >= 1e12) return '$' + (v / 1e12).toFixed(2) + 'T';
-      if (v >= 1e9) return '$' + (v / 1e9).toFixed(1) + 'B';
-      return '$' + Math.round(v / 1e6).toLocaleString() + 'M';
+    /* 지수·환율·금리처럼 종류별로 단위가 다른 값 */
+    kind(v, kind) {
+      if (v == null) return '–';
+      if (kind === 'rate') return group(v, 2) + '%';
+      if (kind === 'fx') return group(v, 2) + '원';
+      if (kind === 'usd') return '$' + v.toLocaleString('en-US', { maximumFractionDigits: v >= 10000 ? 0 : 2, minimumFractionDigits: v >= 10000 ? 0 : 2 });
+      return group(v, 2);
     },
-    vol(v) {
-      if (!v) return '—';
-      if (v >= 1e8) return (v / 1e8).toFixed(1) + '억';
-      if (v >= 1e4) return Math.round(v / 1e4).toLocaleString() + '만';
-      return v.toLocaleString();
+    money(v, cur) { return v ? big(v) + (isWon(cur) ? '원' : ' 달러') : '–'; },
+    won(v) { return v == null ? '–' : group(v, 0) + '원'; },
+    count(v) { return v ? big(v) + '주' : '–'; },
+    /* 등락률. 반올림해서 0.00%가 되면 부호를 떼고 보합으로 */
+    pct(v, d = 2) {
+      if (v == null) return '–';
+      if (Math.abs(v) < 0.5 / 10 ** d) return (0).toFixed(d) + '%';
+      return (v > 0 ? '+' : '−') + group(Math.abs(v), d) + '%';
     },
-    /* 지수·환율처럼 통화 단위가 없는 값 (소수 2자리 고정) */
-    idx(v) {
-      if (v == null) return '—';
-      return v.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    },
-    /* 원화 환산 표시 (서학개미 뷰) — 가격은 원 단위까지, 시총·대금은 조/억으로 줄임 */
-    krw(v) {
-      if (v == null) return '—';
-      return '₩' + Math.round(v).toLocaleString('ko-KR');
-    },
-    krwShort(v) {
-      if (!v) return '—';
-      if (v >= 1e12) return '₩' + (v / 1e12).toFixed(1) + '조';
-      if (v >= 1e8) return '₩' + Math.round(v / 1e8).toLocaleString('ko-KR') + '억';
-      return '₩' + Math.round(v).toLocaleString('ko-KR');
-    },
+    signed(v, f) { return v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + f(Math.abs(v)); },
   };
-  /* 초경량 마크다운 렌더러 (##, **, - 리스트) */
-  function mdLite(s) {
-    return esc(s)
-      .replace(/^#{1,4}\s*(.+)$/gm, '<h3>$1</h3>')
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/^[-•]\s+(.+)$/gm, '<li>$1</li>')
-      .replace(/(<li>[\s\S]+?<\/li>)(?!\s*<li>)/g, '<ul>$1</ul>')
-      .replace(/\n{2,}/g, '<br>')
-      .replace(/\n/g, ' ');
+  /* 등락 방향 클래스 — 색은 오르내림에만 쓴다 (빨강 = 상승, 파랑 = 하락) */
+  const dir = v => (v == null || Math.abs(v) < 0.005 ? 'flat' : v > 0 ? 'up' : 'dn');
+
+  /* ── 종목 이름 ───────────────────────────────────── */
+  function krName(raw) {
+    let s = raw.trim();
+    /* ETF: "Samsung KODEX 200 ETF" → "KODEX 200" */
+    const etf = s.match(/\b(KODEX|TIGER|KBSTAR|RISE|ACE|SOL|HANARO|ARIRANG|PLUS|KOSEF|KIWOOM|TIMEFOLIO|WON)\b(.*)/i);
+    if (etf && /ETF|ETN|Index|Fund/i.test(s)) {
+      return (etf[1].toUpperCase() + etf[2]).replace(/\s*\(.*?\)\s*/g, ' ').replace(/\b(ETF|Fund|Securities|Trust)\b.*$/i, '').trim();
+    }
+    let tail = '';
+    const pref = s.match(/(\d*)우선주(\(?[A-Z]?\)?)$/);
+    if (pref) { tail = (pref[1] && pref[1] !== '1' ? pref[1] : '') + '우' + pref[2].replace(/[()]/g, ''); s = s.slice(0, pref.index); }
+    s = s.replace(/보통주$/, '').replace(/\(주\)|주식회사/g, '')
+      .replace(/(기업구조조정|위탁관리|자기관리)부동산투자회사$/, '').trim();
+    if (N.krExact[s]) return N.krExact[s] + tail;
+    if (!N.krPrefixSkip.some(p => s.startsWith(p))) {
+      const hit = N.krPrefix.find(([p]) => s.startsWith(p));
+      if (hit) s = hit[1] + s.slice(hit[0].length).trim();
+    }
+    return s + tail;
   }
+  function usName(ticker, raw) {
+    if (N.us[ticker]) return N.us[ticker];
+    return raw
+      .replace(/,?\s+(Sponsored|Unsponsored)?\s*ADR.*$/i, '')
+      .replace(/\s+Class [A-Z]$/i, '')
+      .replace(/,?\s+(Common Stock|Ordinary Shares?)$/i, '')
+      .replace(/,?\s+(Inc|Incorporated|Corp|Corporation|Company|Co|Ltd|Limited|PLC|N\.?V|S\.?A|SE|LP|L\.P)\.?$/i, '')
+      .trim() || raw;
+  }
+  const fixedNames = {};
+  C.CHART_GROUPS.concat(C.WORLD).forEach(([, list]) => list.forEach(([s, n, k]) => { fixedNames[s] = { name: n, kind: k }; }));
+  C.STRIP.forEach(x => { fixedNames[x.sym] = fixedNames[x.sym] || { name: x.label, kind: x.kind }; });
+  /* 심볼 + 서버가 준 이름 → 화면에 쓸 이름 */
+  function name(sym, raw) {
+    if (fixedNames[sym]) return fixedNames[sym].name;
+    const [ex, tk] = [sym.split(':')[0], sym.split(':').slice(1).join(':')];
+    if (ex === 'KRX') return raw ? krName(raw) : tk;
+    return usName(tk, raw || tk);
+  }
+  const ticker = sym => sym.split(':').slice(1).join(':');
+  const isKR = sym => sym.startsWith('KRX:');
+  const kindOf = sym => (fixedNames[sym] || {}).kind || null;   // 지수·환율이면 종류, 종목이면 null
+  const curOf = (sym, cur) => cur || (isKR(sym) ? 'KRW' : 'USD');
+  /* 종목은 통화로, 지수·환율은 종류별 단위로 */
+  const priceText = (sym, v, cur) => (kindOf(sym) ? fmt.kind(v, kindOf(sym)) : fmt.price(v, curOf(sym, cur)));
+
+  function logo(id, label) {
+    const ch = esc((label || '?').trim()[0] || '?');
+    if (!id || !/^[\w\-./]+$/.test(id)) return `<span class="logo-c" aria-hidden="true">${ch}</span>`;
+    return `<span class="logo-c" aria-hidden="true">${ch}<img src="https://s3-symbol-logo.tradingview.com/${esc(id)}.svg" alt="" onload="this.className='on'" onerror="this.remove()"></span>`;
+  }
+
+  /* ── 저장소 ──────────────────────────────────────── */
   const store = {
     get(key, fallback) {
       try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); }
       catch (e) { return fallback; }
     },
-    set(key, val) { localStorage.setItem(key, JSON.stringify(val)); },
-    getRaw(key) { return localStorage.getItem(key) || ''; },
-    setRaw(key, val) { localStorage.setItem(key, val); },
+    set(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { return false; } },
+    getRaw(key) { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } },
+    setRaw(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* 저장 불가 환경 */ } },
   };
 
-  /* ── 페이지 레지스트리 ───────────────────────────── */
-  function registerPage(page) { pages.push(page); }
+  /* ── 간단한 이벤트: 'quotes' · 'universe' · 'watch' · 'theme' ── */
+  const subs = {};
+  function on(ev, fn) { (subs[ev] = subs[ev] || []).push(fn); }
+  function emit(ev, arg) { (subs[ev] || []).forEach(fn => { try { fn(arg); } catch (e) { console.error(e); } }); }
 
-  /* ── 심볼 → 스캐너 시장 구분 ──────────────────────
-     scanner.tradingview.com/<scan>/scan 의 <scan>. 잘못 고르면 빈 배열이 옴 */
-  function scanRegion(sym) {
-    if (sym.startsWith('KRX:')) return 'korea';
-    if (/^(FX_IDC|FX|OANDA|FOREXCOM):/.test(sym)) return 'forex';
-    if (/^(BINANCE|COINBASE|BITSTAMP):/.test(sym)) return 'crypto';
-    return 'america';
-  }
-
-  /* ── 여러 종목 일괄 시세 (시장별로 나눠 병렬 호출) ──
-     한 시장이 실패해도 나머지는 표시되도록 개별 try/catch */
-  async function fetchQuotes(items) {
-    const byScan = new Map();
-    items.forEach(it => {
-      const scan = it.scan || scanRegion(it.sym);
-      if (!byScan.has(scan)) byScan.set(scan, []);
-      byScan.get(scan).push(it.sym);
-    });
-    const out = new Map();
-    await Promise.all([...byScan].map(async ([scan, tickers]) => {
-      try {
-        /* ⚠ content-type 헤더 금지 — 단순 요청이어야 preflight 없이 통과 */
-        const r = await fetch(`https://scanner.tradingview.com/${scan}/scan`, {
-          method: 'POST',
-          body: JSON.stringify({
-            options: { lang: 'ko' },
-            symbols: { tickers },
-            columns: ['description', 'close', 'change'],
-          }),
-        });
-        if (!r.ok) return;
-        ((await r.json()).data || []).forEach(row => {
-          out.set(row.s, { desc: row.d[0], close: row.d[1], change: row.d[2] });
-        });
-      } catch (e) { /* 해당 시장만 누락 */ }
-    }));
-    return out;
-  }
-
-  /* ── 달러/원 환율 (서학개미 원화 뷰 공용) ──────────
-     60초 캐시. 실패 시 예외를 던지므로 호출부에서 원화 표시를 생략할 것 */
-  let fxCache = { at: 0, val: null };
-  async function fxUsdKrw() {
-    if (fxCache.val && Date.now() - fxCache.at < 60000) return fxCache.val;
-    /* ⚠ content-type 헤더 금지 — 단순 요청이어야 preflight 없이 통과 */
-    const r = await fetch('https://scanner.tradingview.com/forex/scan', {
-      method: 'POST',
-      body: JSON.stringify({ symbols: { tickers: ['FX_IDC:USDKRW'] }, columns: ['close', 'change'] }),
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = (await r.json()).data;
-    if (!d || !d.length) throw new Error('환율 정보 없음');
-    fxCache = { at: Date.now(), val: { rate: d[0].d[0], change: d[0].d[1] || 0 } };
-    return fxCache.val;
-  }
-
-  /* ── 단일 종목 시세 (스캐너 API) ──────────────────
-     TradingView symbol-info 위젯 대체: 위젯은 좁은 박스에서 글자가 겹치고
-     "트레이딩뷰에서만" 안내 문구가 떠서 자체 렌더링으로 교체 (2026-07-11) */
-  async function fetchQuote(sym) {
-    const scan = scanRegion(sym);
-    /* ⚠ content-type 헤더 금지 — 단순 요청이어야 preflight 없이 통과 */
-    const r = await fetch(`https://scanner.tradingview.com/${scan}/scan`, {
-      method: 'POST',
-      body: JSON.stringify({
-        options: { lang: 'ko' },
-        symbols: { tickers: [sym] },
-        columns: ['name', 'description', 'close', 'change', 'open', 'high', 'low',
-                  'volume', 'market_cap_basic', 'currency', 'logoid'],
-      }),
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = (await r.json()).data;
-    if (!d || !d.length) throw new Error('심볼 정보 없음');
-    const [name, desc, close, change, open, high, low, volume, cap, currency, logoid] = d[0].d;
-    return { sym: d[0].s, name, desc, close, change, open, high, low, volume, cap, currency, logoid };
-  }
-
-  async function renderQuoteBox(elId, sym, fallbackName) {
-    const host = document.getElementById(elId);
-    if (!host) return null;
-    host.innerHTML = '<div class="qb-empty">시세 불러오는 중…</div>';
-    try {
-      const q = await fetchQuote(sym);
-      const up = (q.change || 0) >= 0;
-      const cur = q.currency || (sym.startsWith('KRX:') ? 'KRW' : 'USD');
-      const nm = q.desc || fallbackName || q.name;
-      const logo = q.logoid
-        ? `<img class="stock-logo" src="https://s3-symbol-logo.tradingview.com/${q.logoid}.svg" onerror="this.remove()" alt="">`
-        : '';
-      host.innerHTML = `
-        <div class="quote-box">
-          <div class="qb-name">${logo}<span><b>${esc(nm)}</b><small>${esc(q.sym)}</small></span></div>
-          <div class="qb-price ${up ? 'up' : 'dn'}">${fmt.price(q.close, cur)}
-            <small>${up ? '▲' : '▼'} ${Math.abs(q.change ?? 0).toFixed(2)}%</small></div>
-          <div class="qb-stats">
-            <span>시가 <b>${fmt.price(q.open, cur)}</b></span>
-            <span>고가 <b>${fmt.price(q.high, cur)}</b></span>
-            <span>저가 <b>${fmt.price(q.low, cur)}</b></span>
-            <span>거래량 <b>${fmt.vol(q.volume)}</b></span>
-            <span>시총 <b>${fmt.cap(q.cap, cur)}</b></span>
-          </div>
-        </div>`;
-      return q;
-    } catch (e) {
-      host.innerHTML = `<div class="qb-empty">시세 정보를 불러오지 못했습니다 (${esc(e.message)})</div>`;
-      return null;
-    }
-  }
-
-  /* ── 주기 선택 셀렉트 ──────────────────────────────
-     TA 위젯 내장 주기 탭은 한국어 오역('1날')이 있어 끄고 자체 셀렉트 사용 */
-  const TA_INTERVALS = [
-    ['1m', '1분'], ['5m', '5분'], ['15m', '15분'], ['30m', '30분'],
-    ['1h', '1시간'], ['2h', '2시간'], ['4h', '4시간'],
-    ['1D', '1일'], ['1W', '1주'], ['1M', '1달'],
-  ];
-  function intervalSelect(cur, onPick) {
-    const sel = document.createElement('select');
-    sel.className = 'ivsel';
-    sel.title = '주기 선택';
-    TA_INTERVALS.forEach(([v, l]) => {
-      const o = document.createElement('option');
-      o.value = v; o.textContent = l;
-      if (v === cur) o.selected = true;
-      sel.appendChild(o);
-    });
-    sel.onchange = () => onPick(sel.value);
-    return sel;
-  }
-
-  /* ── 기술적 분석 게이지 (자체 렌더) ─────────────────
-     TradingView technical-analysis 위젯 대체 (2026-10-08): 위젯은 판정을 '셀/바이/뉴트럴'로
-     음역해 보여주고, 관심목록 카드마다 iframe이 하나씩 붙어 무거웠다.
-     스캐너의 Recommend.* 컬럼(-1~+1)이 위젯과 같은 평가값이며, 한 번의 요청으로 전 주기를 받는다.
-     주기 접미사: 일봉은 없음, 나머지는 '|60' '|1W' 식 */
-  const TA_SUFFIX = {
-    '1m': '|1', '5m': '|5', '15m': '|15', '30m': '|30', '1h': '|60', '2h': '|120',
-    '4h': '|240', '1D': '', '1W': '|1W', '1M': '|1M',
+  /* ── 내 종목 ─────────────────────────────────────── */
+  const SYM_RE = /^[A-Z0-9_]{1,16}:[A-Z0-9._!&\-]{1,24}$/;
+  const watch = {
+    list() {
+      const v = store.get(C.STORAGE.watchlist, null);
+      return Array.isArray(v) ? v.filter(s => typeof s === 'string' && SYM_RE.test(s)) : C.DEFAULT_WATCHLIST.slice();
+    },
+    has(sym) { return watch.list().includes(sym); },
+    save(list) { store.set(C.STORAGE.watchlist, list); emit('watch'); },
+    toggle(sym) {
+      const l = watch.list(), had = l.includes(sym);
+      watch.save(had ? l.filter(s => s !== sym) : l.concat(sym));
+      return !had;
+    },
+    move(sym, step) {
+      const l = watch.list(), i = l.indexOf(sym), j = i + step;
+      if (i < 0 || j < 0 || j >= l.length) return;
+      [l[i], l[j]] = [l[j], l[i]];
+      watch.save(l);
+    },
+    /* 보유 수량·평균 매수가 (이 브라우저에만 저장) */
+    holdings() {
+      const v = store.get(C.STORAGE.holdings, {}), out = {};
+      Object.entries(v && typeof v === 'object' ? v : {}).forEach(([s, h]) => {
+        if (SYM_RE.test(s) && h && h.qty > 0 && h.avg > 0) out[s] = { qty: +h.qty, avg: +h.avg };
+      });
+      return out;
+    },
+    hold(sym, h) {
+      const all = watch.holdings();
+      if (h && h.qty > 0 && h.avg > 0) all[sym] = { qty: h.qty, avg: h.avg }; else delete all[sym];
+      store.set(C.STORAGE.holdings, all);
+      emit('watch');
+    },
+    valid: s => SYM_RE.test(s),
   };
-  /* TradingView 기준 구간: ≥0.5 적극매수 · ≥0.1 매수 · (-0.1,0.1) 중립 · ≤-0.1 매도 · ≤-0.5 적극매도 */
-  function taLevel(v) {
-    if (v == null) return { label: '—', cls: 'na' };
-    if (v >= 0.5) return { label: '적극 매수', cls: 'sbuy' };
-    if (v >= 0.1) return { label: '매수', cls: 'buy' };
-    if (v > -0.1) return { label: '중립', cls: 'neu' };
-    if (v > -0.5) return { label: '매도', cls: 'sell' };
-    return { label: '적극 매도', cls: 'ssell' };
+
+  /* 별표 버튼 — 어디에 있든 누르면 내 종목에 넣고 뺀다 */
+  function starBtn(sym, label) {
+    const onNow = watch.has(sym);
+    return `<button class="star${onNow ? ' on' : ''}" data-star="${esc(sym)}" data-name="${esc(label)}" aria-pressed="${onNow}"
+      aria-label="${esc(label)} 내 종목에 ${onNow ? '있음' : '추가'}" title="내 종목">${icon('star')}</button>`;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-star]');
+    if (!b) return;
+    e.stopPropagation(); e.preventDefault();
+    const now = watch.toggle(b.dataset.star);
+    toast(now ? `${b.dataset.name} – 내 종목에 넣었습니다` : `${b.dataset.name} – 내 종목에서 뺐습니다`,
+      now ? null : { label: '되돌리기', fn: () => watch.toggle(b.dataset.star) });
+  }, true);
+  on('watch', () => document.querySelectorAll('[data-star]').forEach(b => {
+    const v = watch.has(b.dataset.star);
+    b.classList.toggle('on', v); b.setAttribute('aria-pressed', v);
+  }));
+
+  /* ── 아이콘 (선 아이콘, currentColor) ───────────── */
+  const ICONS = {
+    home: '<path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/>',
+    star: '<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.600 9.700l5.800-.8z"/>',
+    rank: '<path d="M4 20V11h4.500v9M9.750 20V4h4.500v16M15.500 20v-6H20v6"/>',
+    map: '<path d="M4 4h9v9H4zM16 4h4v5h-4zM16 12h4v8h-4zM4 16h9v4H4z"/>',
+    chart: '<path d="M3.500 17.500 9 11l4 3.500 7.500-9M15.500 5.500h5v5"/>',
+    doc: '<path d="M6 3.500h8.500L18.500 8v12.500H6zM9 11.500h6.500M9 15.500h6.500"/>',
+    search: '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/>',
+    close: '<path d="M5.500 5.500l13 13M18.500 5.500l-13 13"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300 7 7M17 17l1.700 1.700M18.700 5.300 17 7M7 17l-1.700 1.700"/>',
+    moon: '<path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z"/>',
+    refresh: '<path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 3.500v4h-4"/>',
+    up: '<path d="m6 14.500 6-6 6 6"/>', down: '<path d="m6 9.500 6 6 6-6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+    out: '<path d="M9 5H5v14h14v-4M13 4.500h6.500V11M19 5l-8.500 8.500"/>',
+  };
+  function icon(n) { return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ''}</svg>`; }
+
+  /* 주기적으로 다시 그려도 키보드 초점과 가로 스크롤 위치를 잃지 않게 */
+  function paint(host, html) {
+    const a = document.activeElement, inside = a && a !== host && host.contains(a);
+    const all = () => [...host.querySelectorAll('button,a')];
+    const i = inside ? all().indexOf(a) : -1, x = host.scrollLeft, y = host.scrollTop;
+    host.innerHTML = html;
+    host.scrollLeft = x; host.scrollTop = y;
+    if (i >= 0 && all()[i]) all()[i].focus({ preventScroll: true });
   }
 
-  const taCache = new Map();   // sym → {at, val} · 60초
-  async function fetchTA(sym) {
-    const hit = taCache.get(sym);
-    if (hit && Date.now() - hit.at < 60000) return hit.val;
-    const ivs = Object.keys(TA_SUFFIX);
-    const columns = ['description'];
-    ivs.forEach(iv => {
-      const s = TA_SUFFIX[iv];
-      columns.push('Recommend.All' + s, 'Recommend.MA' + s, 'Recommend.Other' + s);
-    });
-    /* ⚠ content-type 헤더 금지 — 단순 요청이어야 preflight 없이 통과 */
-    const r = await fetch(`https://scanner.tradingview.com/${scanRegion(sym)}/scan`, {
-      method: 'POST',
-      body: JSON.stringify({ options: { lang: 'ko' }, symbols: { tickers: [sym] }, columns }),
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = (await r.json()).data;
-    if (!d || !d.length) throw new Error('평가 정보 없음');
-    const row = d[0].d;
-    const val = { desc: row[0], iv: {} };
-    ivs.forEach((iv, i) => {
-      val.iv[iv] = { all: row[1 + i * 3], ma: row[2 + i * 3], osc: row[3 + i * 3] };
-    });
-    taCache.set(sym, { at: Date.now(), val });
-    return val;
-  }
-
-  /* 반원 게이지 SVG: 왼쪽 끝 -1(적극매도) ~ 오른쪽 끝 +1(적극매수) */
-  function gaugeSvg(v) {
-    const cx = 100, cy = 96, r = 78;
-    const pt = (val, rad) => {
-      const a = Math.PI * (1 - (val + 1) / 2);
-      return [cx + rad * Math.cos(a), cy - rad * Math.sin(a)];
-    };
-    const seg = (a, b, cls) => {
-      const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r);
-      return `<path class="tg-${cls}" d="M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}"/>`;
-    };
-    const gap = 0.025;   // 구간 사이 틈
-    const arcs = [[-1, -0.5, 'ssell'], [-0.5, -0.1, 'sell'], [-0.1, 0.1, 'neu'], [0.1, 0.5, 'buy'], [0.5, 1, 'sbuy']]
-      .map(([a, b, c]) => seg(a + gap, b - gap, c)).join('');
-    const nv = Math.max(-1, Math.min(1, v ?? 0));
-    const [nx, ny] = pt(nv, r - 16);
-    return `<svg class="ta-gauge" viewBox="0 0 200 104" aria-hidden="true">${arcs}` +
-      (v == null ? '' : `<line class="tg-needle" x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}"/>`) +
-      `<circle class="tg-hub" cx="${cx}" cy="${cy}" r="5"/></svg>`;
-  }
-
-  const TA_SHORT = { '1m': '1분', '5m': '5분', '15m': '15분', '30m': '30분', '1h': '1시간',
-                     '2h': '2시간', '4h': '4시간', '1D': '일', '1W': '주', '1M': '월' };
-
-  /* elId에 게이지를 그리고 {desc, iv} 를 돌려준다 (실패 시 null).
-     같은 칸에 연달아 호출되면 마지막 호출 결과만 반영 */
-  async function taWidget(elId, sym, interval) {
-    const host = document.getElementById(elId);
-    if (!host) return null;
-    interval = interval || '1D';
-    const token = String(Math.random());
-    host.dataset.taReq = token;
-    if (!host.querySelector('.ta')) host.innerHTML = '<div class="qb-empty">기술적 평가 불러오는 중…</div>';
-    let t;
-    try { t = await fetchTA(sym); }
-    catch (e) {
-      if (host.dataset.taReq === token) {
-        host.innerHTML = `<div class="qb-empty">기술적 평가를 불러오지 못했습니다 (${esc(e.message)})</div>`;
-      }
-      return null;
-    }
-    if (host.dataset.taReq !== token) return t;
-    const cur = t.iv[interval] || {};
-    const L = taLevel(cur.all), Lo = taLevel(cur.osc), Lm = taLevel(cur.ma);
-    const sgn = v => v == null ? '' : (v > 0 ? '+' : '') + v.toFixed(2);
-    const mtf = Object.keys(TA_SUFFIX).map(iv => {
-      const lv = taLevel(t.iv[iv].all);
-      return `<span class="ta-pill ${lv.cls}${iv === interval ? ' cur' : ''}" title="${TA_SHORT[iv]} · ${lv.label} ${sgn(t.iv[iv].all)}">` +
-        `<i>${TA_SHORT[iv]}</i><b>${lv.label}</b></span>`;
-    }).join('');
-    host.innerHTML = `
-      <div class="ta">
-        <div class="ta-main">
-          ${gaugeSvg(cur.all)}
-          <div class="ta-verdict ${L.cls}">${L.label}<small>${sgn(cur.all)}</small></div>
-        </div>
-        <div class="ta-sub">
-          <span>오실레이터 <b class="${Lo.cls}">${Lo.label}</b></span>
-          <span>이동평균 <b class="${Lm.cls}">${Lm.label}</b></span>
-        </div>
-        <div class="ta-mtf">${mtf}</div>
-      </div>`;
-    return t;
-  }
-
-  /* ── 국내 차트 (네이버 금융 차트 이미지) ──────────────
-     TradingView 무료 위젯은 KRX 심볼을 "TradingView에서만 제공되는 심볼"로 막는다
-     (2026-10-08 확인 — advanced-chart · single-quote · ticker-tape 모두).
-     브라우저에서 직접 부를 수 있는 국내 일봉 API도 없어서(야후·네이버 API 모두 CORS 헤더 없음)
-     <img>로 받는 네이버 모바일 차트 이미지로 대체. 이미지는 CORS 대상이 아니다.
-     URL: ssl.pstatic.net/imgfinance/chart/mobile/<기간>/<코드>_end.png (종목·지수 공통 658×408) */
-  const NAVER_INDEX = { KOSPI: 'KOSPI', KOSDAQ: 'KOSDAQ', KOSPI200: 'KPI200' };
-  const KRX_PERIODS = [['day', '당일'], ['candle/day', '일봉'], ['candle/week', '주봉'], ['candle/month', '월봉']];
-  function naverCode(sym) {
-    const t = sym.replace(/^KRX:/, '');
-    if (NAVER_INDEX[t]) return { code: NAVER_INDEX[t], index: true };
-    if (/^[0-9A-Z]{6}$/.test(t)) return { code: t, index: false };
-    return null;
-  }
-  function krxChart(elId, sym, period) {
-    const host = document.getElementById(elId);
-    if (!host) return;
-    const nc = naverCode(sym);
-    if (!nc) {
-      host.innerHTML = `<div class="qb-empty">${esc(sym)} — 이 국내 심볼은 차트를 지원하지 않습니다</div>`;
-      return;
-    }
-    period = period || 'candle/day';
-    const page = `https://m.stock.naver.com/domestic/${nc.index ? 'index' : 'stock'}/${nc.code}/total`;
-    const stamp = Math.floor(Date.now() / 60000);   // 1분 단위 캐시 무효화
-    host.innerHTML = `
-      <div class="kc">
-        <div class="kc-bar">
-          ${KRX_PERIODS.map(([p, l]) => `<button class="kc-p${p === period ? ' active' : ''}" data-p="${p}">${l}</button>`).join('')}
-          <a class="kc-src" href="${page}" target="_blank" rel="noopener">차트: 네이버 금융 ↗</a>
-        </div>
-        <div class="kc-img">
-          <img src="https://ssl.pstatic.net/imgfinance/chart/mobile/${period}/${nc.code}_end.png?t=${stamp}" alt="${esc(sym)} 차트">
-        </div>
-      </div>`;
-    host.querySelectorAll('.kc-p').forEach(b => { b.onclick = () => krxChart(elId, sym, b.dataset.p); });
-    host.querySelector('img').onerror = () => {
-      host.querySelector('.kc-img').innerHTML = '<div class="qb-empty">차트 이미지를 불러오지 못했습니다</div>';
-    };
-  }
-
-  /* ── 종목 상세 팝업 (공용: 핫 종목·섹터맵 등에서 사용) ── */
-  function ensureSymbolModal() {
-    if (document.getElementById('sym-modal')) return;
-    const m = document.createElement('div');
-    m.className = 'modal-overlay';
-    m.id = 'sym-modal';
-    m.hidden = true;
-    m.innerHTML = `
-      <div class="modal-panel">
-        <div class="modal-hd">
-          <b id="sm-title">—</b>
-          <button class="btn-sm btn-ghost" id="sm-watch">+ 관심목록</button>
-          <button class="btn-sm btn-ghost" id="sm-close">닫기 ESC</button>
-        </div>
-        <div class="modal-grid">
-          <div class="mg-left panel"><div class="panel-bd" id="sm-chart"></div></div>
-          <div class="mg-right">
-            <div class="panel"><div class="panel-bd" id="sm-info"></div></div>
-            <div class="panel" style="flex:1;min-height:0">
-              <div class="panel-hd"><h2>기술적 분석</h2><span class="note" id="sm-iv"></span></div>
-              <div class="panel-bd" id="sm-ta"></div>
-            </div>
-          </div>
-        </div>
-      </div>`;
-    document.body.appendChild(m);
-    const close = () => { m.hidden = true; };
-    document.getElementById('sm-close').onclick = close;
-    m.addEventListener('click', e => { if (e.target === m) close(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-  }
-
-  function openSymbolModal(sym, name) {
-    ensureSymbolModal();
-    const m = document.getElementById('sym-modal');
-    m.hidden = false;
-    document.getElementById('sm-title').textContent = `${name} · ${sym}`;
-
-    const watchBtn = document.getElementById('sm-watch');
-    const key = C.STORAGE.watchlist;
-    const inList = () => store.get(key, C.DEFAULT_WATCHLIST.slice()).includes(sym);
-    const syncBtn = () => { watchBtn.textContent = inList() ? '✓ 관심목록에 있음' : '+ 관심목록'; };
-    syncBtn();
-    watchBtn.onclick = () => {
-      const w = store.get(key, C.DEFAULT_WATCHLIST.slice());
-      if (!w.includes(sym)) { w.push(sym); store.set(key, w); }
-      syncBtn();
-    };
-
-    /* 시세 박스 — 종목명이 확인되면 팝업 제목도 갱신 */
-    renderQuoteBox('sm-info', sym, name).then(q => {
-      if (q && q.desc && !m.hidden) {
-        document.getElementById('sm-title').textContent = `${q.desc} · ${sym}`;
-      }
-    });
-    /* 국내 종목은 위젯이 차트를 막으므로 네이버 이미지 차트 (krxChart 주석 참조) */
-    if (sym.startsWith('KRX:')) krxChart('sm-chart', sym);
-    else tv('sm-chart', 'advanced-chart', {
-      autosize: true, symbol: sym, interval: 'D', timezone: 'Asia/Seoul',
-      theme: 'dark', style: '1', locale: 'kr', backgroundColor: '#0d1117',
-      gridColor: 'rgba(42,52,65,0.5)', withdateranges: true,
-      hide_side_toolbar: true, allow_symbol_change: false, calendar: false,
-      support_host: 'https://www.tradingview.com',
-    });
-    const ivHost = document.getElementById('sm-iv');
-    ivHost.innerHTML = '';
-    ivHost.appendChild(intervalSelect('1D', v => taWidget('sm-ta', sym, v)));
-    taWidget('sm-ta', sym, '1D');
-  }
-
-  function show(id) {
-    document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === 'page-' + id));
-    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.page === id));
-    if (!loaded[id]) {
-      loaded[id] = true;
-      const pg = pages.find(p => p.id === id);
-      if (pg && pg.init) pg.init();
-    }
-  }
-
-  /* ── 시계 + 장 운영 상태 (KRX / NYSE) ────────────── */
-  function tzNow(tz) {
-    const p = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz, hour12: false, weekday: 'short',
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
-    }).formatToParts(new Date());
-    const g = t => p.find(x => x.type === t).value;
-    const h = +g('hour') % 24;
-    return {
-      wd: g('weekday'), mins: h * 60 + +g('minute'),
-      str: `${String(h).padStart(2, '0')}:${g('minute')}:${g('second')}`,
-    };
-  }
-  function updateClock() {
-    const kr = tzNow('Asia/Seoul'), ny = tzNow('America/New_York');
-    document.getElementById('clock').innerHTML =
-      `<b>${kr.str}</b> KST &nbsp;·&nbsp; <b>${ny.str}</b> ET`;
-
-    const wk = d => !['Sat', 'Sun'].includes(d);
-    // KRX 09:00–15:30 (공휴일 미반영)
-    const bK = document.getElementById('badge-krx');
-    const krxOpen = wk(kr.wd) && kr.mins >= 540 && kr.mins < 930;
-    bK.className = 'badge' + (krxOpen ? ' open' : '');
-    bK.innerHTML = `<span class="dot"></span><b>KRX</b> ${krxOpen ? '정규장' : '장마감'}`;
-    // NYSE 프리 04:00–09:30 / 정규 09:30–16:00 / 애프터 16:00–20:00
-    const bN = document.getElementById('badge-nyse');
-    let st = '장마감', cls = '';
-    if (wk(ny.wd)) {
-      if (ny.mins >= 570 && ny.mins < 960) { st = '정규장'; cls = ' open'; }
-      else if (ny.mins >= 240 && ny.mins < 570) { st = '프리장'; cls = ' ext'; }
-      else if (ny.mins >= 960 && ny.mins < 1200) { st = '애프터장'; cls = ' ext'; }
-    }
-    bN.className = 'badge' + cls;
-    bN.innerHTML = `<span class="dot"></span><b>NYSE</b> ${st}`;
-  }
-
-  /* ── 부팅: nav/섹션 생성 → 시계 → 테이프 → 첫 페이지 ── */
-  function boot() {
-    pages.sort((a, b) => a.order - b.order);
-
-    const nav = document.getElementById('nav');
-    const main = document.getElementById('main');
-    pages.forEach((pg, i) => {
+  /* ── 안내 메시지 ─────────────────────────────────── */
+  let toastT = null;
+  function toast(msg, action) {
+    let t = $('toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); }
+    /* 창(dialog)이 떠 있으면 그 안에 넣어야 가려지지 않는다 */
+    (stack.length ? stack[stack.length - 1].el : document.body).appendChild(t);
+    t.textContent = msg;
+    if (action) {
       const b = document.createElement('button');
-      b.className = 'tab';
-      b.dataset.page = pg.id;
-      b.innerHTML = `<span class="fk">${String(i + 1).padStart(2, '0')}</span>${pg.label}`;
-      b.onclick = () => show(pg.id);
-      nav.appendChild(b);
+      b.textContent = action.label;
+      b.onclick = () => { action.fn(); t.classList.remove('on'); };
+      t.appendChild(b);
+    }
+    t.classList.add('on');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => t.classList.remove('on'), action ? 5000 : 2600);
+  }
 
+  /* ── 창 (native dialog) ──────────────────────────────
+     폰의 뒤로가기로 닫히도록 열 때마다 방문 기록을 하나 쌓는다.
+     file:// 에서는 주소를 바꾸는 pushState 가 막히므로 주소 없이 다시 시도한다. */
+  const stack = [];          // {el, onClose, pushed}
+  function pushEntry(url) {
+    const st = { depth: stack.length + 1 };
+    try { history.pushState(st, '', url || location.href); return true; }
+    catch (e) { try { history.pushState(st, ''); return true; } catch (e2) { return false; } }
+  }
+  function openDialog({ cls, label, html, url, onClose, noPush }) {
+    const el = document.createElement('dialog');
+    el.className = 'dlg ' + (cls || '');
+    el.setAttribute('aria-label', label || '');
+    el.innerHTML = html;
+    document.body.appendChild(el);
+    const pushed = noPush ? false : pushEntry(url);
+    const item = { el, onClose, pushed };
+    stack.push(item);
+    el.addEventListener('cancel', e => { e.preventDefault(); closeDialog(); });
+    el.addEventListener('mousedown', e => {          // 창 바깥(어두운 곳)을 누르면 닫는다. 창 안쪽 여백은 제외
+      const r = el.getBoundingClientRect();
+      if (e.target === el && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) closeDialog();
+    });
+    el.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeDialog(); });
+    el.showModal();
+    document.documentElement.classList.add('locked');
+    return el;
+  }
+  function dropTop() {
+    const it = stack.pop();
+    if (!it) return;
+    const t = $('toast'); if (t && it.el.contains(t)) document.body.appendChild(t);
+    it.el.close(); it.el.remove();
+    if (it.onClose) it.onClose();
+    if (!stack.length) document.documentElement.classList.remove('locked');
+  }
+  function closeDialog() {
+    const it = stack[stack.length - 1];
+    if (!it) return;
+    if (it.pushed) { history.back(); return; }     // popstate 가 실제로 닫는다
+    dropTop();
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* file:// */ }
+  }
+  window.addEventListener('popstate', e => {
+    const depth = (e.state && e.state.depth) || 0;
+    while (stack.length > depth) dropTop();
+  });
+
+  /* ── 화면 등록과 이동 ────────────────────────────── */
+  function registerPage(page) { pages.push(page); }
+  /* 예전 주소(#dash·#us·#kr·#hot·#sig)도 계속 열린다 */
+  const ALIAS = { dash: 'home', us: 'sector/us', kr: 'sector/kr', hot: 'rank', sig: 'mine' };
+  let current = null;
+  function parseHash() {
+    let h = location.hash.slice(1);
+    try { h = decodeURIComponent(h); } catch (e) { /* 깨진 주소는 그대로 */ }
+    h = ALIAS[h] || h;
+    const [id, ...rest] = h.split('/');
+    return pages.some(p => p.id === id) ? { id, arg: rest.join('/') } : { id: pages[0].id, arg: '' };
+  }
+  /* show('sector/us') — 주소를 바꾸면 route() 가 실제로 그린다 */
+  function show(path) {
+    path = ALIAS[path] || path;
+    if (location.hash.slice(1) === path) route(); else location.hash = path;
+  }
+  function route() {
+    const { id, arg } = parseHash();
+    const pg = pages.find(p => p.id === id);
+    const changed = current !== id;
+    current = id;
+    document.body.dataset.page = id;
+    document.querySelectorAll('.page').forEach(p => { p.hidden = p.id !== 'page-' + id; });
+    document.querySelectorAll('[data-nav]').forEach(t => {
+      const a = t.dataset.nav === id;
+      t.classList.toggle('active', a);
+      if (a) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+    });
+    document.title = (id === pages[0].id ? '' : pg.label + ' – ') + 'INVST://STOCK';
+    if (changed) window.scrollTo(0, 0);
+    if (!loaded[id]) { loaded[id] = true; if (pg.init) pg.init(arg); }
+    if (pg.show) pg.show(arg);
+  }
+
+  /* ── 시장 상태 ───────────────────────────────────────
+     시각 + 휴장일 표 + 실제 시세 날짜로 판단한다. 표에 없는 임시 휴장도
+     "장중이어야 하는데 오늘 시세가 없다"로 잡아낸다. */
+  function zoned(tz, date) {
+    const p = {};
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short',
+    }).formatToParts(date || new Date()).forEach(x => { p[x.type] = x.value; });
+    return { ymd: `${p.year}-${p.month}-${p.day}`, mins: +p.hour * 60 + +p.minute, hm: `${p.hour}:${p.minute}`, wd: p.weekday };
+  }
+  function marketStatus(key, barTime, now) {
+    const m = C.MARKETS[key], z = zoned(m.tz, now);
+    const hol = C.CALENDAR.holidays[key][z.ymd];
+    const sp = C.CALENDAR.hours[key][z.ymd] || {};
+    const open = sp.open || m.open, close = sp.close || m.close;
+    const out = (state, label) => ({ state, label, hm: z.hm, ymd: z.ymd });
+    if (z.wd === 'Sat' || z.wd === 'Sun') return out('closed', '주말 휴장');
+    if (hol) return out('closed', /휴장$/.test(hol) ? hol : hol + ' 휴장');
+    if (z.mins >= open && z.mins < close) {
+      if (barTime && z.mins > open + 40 && zoned(m.tz, new Date(barTime * 1000)).ymd !== z.ymd) return out('closed', '휴장');
+      return out('open', '장중');
+    }
+    if (m.pre && z.mins >= m.pre && z.mins < open) return out('ext', '개장 전 거래');
+    if (m.after && !sp.close && z.mins >= close && z.mins < m.after) return out('ext', '마감 후 거래');
+    return out('closed', z.mins < open ? '개장 전' : '장 마감');
+  }
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  function dayText(ymd) {
+    const [y, mo, d] = ymd.split('-').map(Number);
+    return `${mo}월 ${d}일(${WD[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()]})`;
+  }
+
+  /* ── 테마 ────────────────────────────────────────── */
+  const theme = () => document.documentElement.dataset.theme || 'dark';
+  function setTheme(t) {
+    document.documentElement.dataset.theme = t;
+    const meta = document.querySelector('meta[name=theme-color]');
+    if (meta) meta.content = t === 'light' ? '#e9ebee' : '#1c1e22';
+    const b = $('theme-btn');
+    if (b) {
+      b.innerHTML = icon(t === 'light' ? 'moon' : 'sun');
+      b.setAttribute('aria-label', t === 'light' ? '어두운 화면으로' : '밝은 화면으로');
+      b.title = b.getAttribute('aria-label');
+    }
+  }
+
+  /* ── 부팅 ────────────────────────────────────────── */
+  function boot() {
+    setTheme(store.get(C.STORAGE.theme, 'dark') === 'light' ? 'light' : 'dark');
+    pages.sort((a, b) => a.order - b.order);
+    const main = $('main');
+    pages.forEach(pg => {
+      ['nav', 'tabbar'].forEach(host => {
+        const a = document.createElement('a');
+        a.href = '#' + pg.id; a.dataset.nav = pg.id;
+        a.innerHTML = (host === 'tabbar' ? icon(pg.icon) : '') + `<span>${pg.label}</span>`;
+        $(host).appendChild(a);
+      });
       const sec = document.createElement('section');
-      sec.className = 'page';
-      sec.id = 'page-' + pg.id;
+      sec.className = 'page'; sec.id = 'page-' + pg.id; sec.hidden = true;
+      sec.setAttribute('aria-label', pg.label);
       sec.innerHTML = pg.html;
       main.appendChild(sec);
     });
-
-    // 숫자키 1~9로 탭 전환
+    $('theme-btn').onclick = () => {
+      const t = theme() === 'light' ? 'dark' : 'light';
+      store.set(C.STORAGE.theme, t); setTheme(t); emit('theme');
+    };
     document.addEventListener('keydown', e => {
-      if (e.target.tagName === 'INPUT') return;
-      const idx = +e.key - 1;
-      if (idx >= 0 && idx < pages.length) show(pages[idx].id);
+      if (e.ctrlKey || e.metaKey || e.altKey || stack.length) return;
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      const i = +e.key - 1;
+      if (e.key === '/') { e.preventDefault(); if (App.openSearch) App.openSearch(); }
+      else if (i >= 0 && i < pages.length) show(pages[i].id);
     });
 
-    updateClock();
-    setInterval(updateClock, 1000);
+    window.addEventListener('hashchange', route);
+    if (App.startLive) App.startLive();
+    route();
 
-    /* displayMode는 'regular'(한 줄) 고정 — 'adaptive'는 좁은 화면에서 여러 줄로 쌓여
-       46px짜리 #tape 밖으로 삐져나온다 (2026-08-03 390px 실측) */
-    tv('tape', 'ticker-tape', {
-      ...DARK, displayMode: 'regular', showSymbolLogo: true,
-      symbols: C.TAPE_SYMBOLS,
-    });
-
-    /* 시장 폭 스트립 — js/breadth.js가 로드됐을 때만 (없으면 조용히 생략) */
-    if (window.AppBreadth) window.AppBreadth.init();
-
-    /* URL 해시로 시작 탭 지정 가능 (예: index.html#kr) */
-    const initial = location.hash.slice(1);
-    if (pages.length) show(pages.some(p => p.id === initial) ? initial : pages[0].id);
-
-    /* ?sym=KRX:005930 → 종목 상세 팝업 바로 열기 (공유·렌더 검증용) */
-    const qsym = new URLSearchParams(location.search).get('sym');
-    if (qsym) openSymbolModal(qsym.toUpperCase(), qsym.toUpperCase());
+    /* ?sym=KRX:005930 → 종목 창 바로 열기 */
+    const q = (new URLSearchParams(location.search).get('sym') || '').toUpperCase();
+    if (SYM_RE.test(q)) App.openSymbol(q, '', { noPush: true });
+    if (App.checkImport) App.checkImport();
   }
 
-  return { registerPage, show, boot, tv, DARK, esc, mdLite, fmt, store,
-           openSymbolModal, fetchQuote, fetchQuotes, scanRegion, fxUsdKrw,
-           renderQuoteBox, intervalSelect, taWidget, krxChart };
+  return { registerPage, show, route, boot, esc, fmt, dir, name, ticker, isKR, kindOf, curOf, priceText, logo, icon,
+           store, on, emit, watch, starBtn, paint, toast, openDialog, closeDialog, zoned, marketStatus, dayText, theme,
+           page: () => current, $ };
 })();
