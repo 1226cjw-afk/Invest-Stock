@@ -90,7 +90,7 @@
       $('rk-small').onchange = e => { st.small = e.target.checked; st.n = R.step; load(); };
       $('rk-won').onchange = e => { st.won = e.target.checked; load(true); };
       $('rk-list').addEventListener('click', e => { if (e.target.closest('[data-act=more]')) { st.n = Math.min(R.max, st.n + R.step); load(true); } });
-      setInterval(() => { if (App.page() === 'rank' && !document.hidden && D.status(st.mkt).state === 'open') load(true); }, 60000);
+      setInterval(() => { if (App.page() === 'rank' && !document.hidden && !D.resting() && D.status(st.mkt).state === 'open') load(true); }, 60000);
       load();
     },
     show() { if (last && Date.now() - last.at > 60000) load(true); },

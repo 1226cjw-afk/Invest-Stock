@@ -10,7 +10,15 @@
 window.AppData = (function () {
   const C = window.AppConfig;
 
-  /* ── 스캐너 공통 호출 ─────────────────────────────── */
+  /* ── 스캐너 공통 호출 ───────────────────────────────
+     요청이 너무 잦으면 서버가 한동안 403 으로 막는다(2026-12-25 실제 발생). 막힌 동안 계속 두드리면
+     더 오래 막히므로, 실패하면 자동 갱신을 30초 → 1분 → 2분 → … 최대 5분씩 쉰다. '다시 시도' 버튼은 바로 보낸다 */
+  let fails = 0, restUntil = 0;
+  const resting = () => Date.now() < restUntil;
+  function failed() {
+    if (resting()) return;                       // 동시에 보낸 여러 요청이 함께 실패해도 한 번으로 센다
+    restUntil = Date.now() + Math.min(300, C.REFRESH.quotes * 2 ** fails++) * 1000;
+  }
   async function scan(region, body, ms = 12000) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), ms);
@@ -18,13 +26,18 @@ window.AppData = (function () {
       const r = await fetch(`https://scanner.tradingview.com/${region}/scan`, {
         method: 'POST', body: JSON.stringify({ options: { lang: 'ko' }, ...body }), signal: ctl.signal,
       });
+      if (r.status === 403 || r.status === 429) throw new TypeError('blocked');
       if (!r.ok) throw new Error('시세 서버 응답 ' + r.status);
       const j = await r.json();
+      fails = 0; restUntil = 0;
       if (j.error) throw new Error(String(j.error));
       return j;
     } catch (e) {
-      if (e.name === 'AbortError') throw new Error('응답이 늦어 중단했습니다');
-      if (e instanceof TypeError) throw new Error('인터넷 연결을 확인하세요');
+      if (e.name === 'AbortError') { failed(); throw new Error('응답이 늦어 중단했습니다'); }
+      if (e instanceof TypeError) {               // 막힌 응답은 CORS 때문에 '연결 실패'로만 보인다
+        failed();
+        throw new Error(navigator.onLine === false ? '인터넷 연결을 확인하세요' : '시세 서버가 잠시 응답하지 않습니다. 몇 분 뒤 다시 시도하세요');
+      }
       throw e;
     } finally { clearTimeout(t); }
   }
@@ -75,6 +88,7 @@ window.AppData = (function () {
     if (e.busy) return e.busy;
     const age = maxAgeSec == null ? staleSec(idx) : maxAgeSec;
     if (e.rows && Date.now() - e.at < age * 1000) return Promise.resolve(e);
+    if (maxAgeSec == null && resting()) { if (!e.rows) { e.err = e.err || quotesErr || new Error('시세 서버가 잠시 응답하지 않습니다'); uni.set(idx, e); } return Promise.resolve(e); }
     e.busy = (async () => {
       try {
         const j = await scan(regionOf(idx), {
@@ -324,16 +338,16 @@ window.AppData = (function () {
   /* ── 자동 갱신 ───────────────────────────────────── */
   App.startLive = function () {
     loadQuotes();
-    setInterval(() => { if (!document.hidden) loadQuotes(); }, C.REFRESH.quotes * 1000);
+    setInterval(() => { if (!document.hidden && !resting()) loadQuotes(); }, C.REFRESH.quotes * 1000);
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && Date.now() - quotesAt > 10000) loadQuotes();
+      if (!document.hidden && !resting() && Date.now() - quotesAt > 10000) loadQuotes();
     });
     App.on('watch', () => {
       if (App.watch.list().some(s => !quotes.has(s))) loadQuotes(); else App.emit('quotes');
     });
   };
 
-  return { scan, rows, quotes, loadQuotes, universe, peek: i => uni.get(i), status, breadth, bucket, sectors, headline,
+  return { scan, resting, rows, quotes, loadQuotes, universe, peek: i => uni.get(i), status, breadth, bucket, sectors, headline,
            detail, searchLocal, searchRemote, news, events, nyToKst, nthWeekday,
            state: () => ({ at: quotesAt, err: quotesErr }) };
 })();

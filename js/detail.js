@@ -127,7 +127,7 @@
       q$('#ds-links').innerHTML = out.map(([u, l]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${l}${icon('out')}</a>`).join('');
     }
     load(true);
-    const timer = setInterval(() => { if (!document.hidden) load(false); }, C.REFRESH.quotes * 1000);
+    const timer = setInterval(() => { if (!document.hidden && !D.resting()) load(false); }, C.REFRESH.quotes * 1000);
   };
   const group1 = v => v.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
   App.openSymbolModal = App.openSymbol;     // 예전 이름

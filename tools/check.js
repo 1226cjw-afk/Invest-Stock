@@ -20,13 +20,14 @@ fs.readdirSync(path.join(root, 'js/pages')).forEach(f => yes('index.html 에 등
 /* ── 2. 화면 없이 코어를 띄운다 ── */
 const node = () => ({ addEventListener() {}, appendChild() {}, classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, style: {}, querySelectorAll: () => [], querySelector: () => null, setAttribute() {} });
 const mem = {};
+let sent = 0;
 const box = {
   console, Intl, Date, URL, setTimeout, clearTimeout, setInterval() {}, clearInterval() {}, AbortController,
   document: { ...node(), getElementById: () => null, createElement: node, documentElement: node(), body: node() },
   localStorage: { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } },
   location: { hash: '', pathname: '/', search: '', href: 'http://x/' }, history: { pushState() {}, replaceState() {} },
   addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), requestAnimationFrame() {},
-  fetch: () => Promise.reject(new TypeError('offline')),
+  navigator: { onLine: true }, fetch: () => { sent++; return Promise.reject(vm.runInContext("new TypeError('blocked')", box)); },
 };
 box.window = box; box.self = box;
 vm.createContext(box);
@@ -91,5 +92,15 @@ const md = App.md('## 제목\n- **굵게** <script>x</script>\n\n| 가 | 나 |\n
 yes('표 변환', /<table>/.test(md) && /<td>1<\/td>/.test(md));
 yes('태그 주입 막기', !/<script>/.test(md) && !/href="javascript/.test(md) && /href="https:\/\/a\.b"/.test(md));
 
-console.log(bad ? `\n${n}개 중 ${bad}개 실패` : `${n}개 모두 통과`);
-process.exit(bad ? 1 : 0);
+/* ── 9. 시세 서버가 막혔을 때 계속 두드리지 않는가 ── */
+(async () => {
+  const e = await D.universe('KRX:KOSPI');
+  yes('막힘 안내가 인터넷 탓이 아님', /시세 서버/.test(e.err.message));
+  await D.universe('KRX:KOSPI'); await D.universe('SP:SPX');
+  eq('쉬는 동안 자동 요청 없음', sent, 1);
+  await D.universe('KRX:KOSPI', 0);
+  eq('다시 시도는 바로 보냄', sent, 2);
+
+  console.log(bad ? `\n${n}개 중 ${bad}개 실패` : `${n}개 모두 통과`);
+  process.exit(bad ? 1 : 0);
+})();

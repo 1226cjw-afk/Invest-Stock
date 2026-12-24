@@ -60,7 +60,7 @@ ul,ol{list-style:none}
 .strip span{color:var(--ink3)} .strip strong,.strip b{font-size:15.5px}
 .strip button:hover span{color:var(--ink)}
 .netfail{display:flex;align-items:center;gap:14px;margin:0 var(--pad) 14px;padding:10px 16px;border-radius:8px;background:var(--raise)}
-.netfail span{margin-right:auto}
+.netfail span{margin-right:auto} .netfail .btn{background:var(--line)}
 
 main{padding:0 var(--pad) 40px;max-width:1720px;margin:0 auto}
 footer{padding:22px var(--pad) 30px;color:var(--ink3);font-size:13px;max-width:1720px;margin:0 auto}
