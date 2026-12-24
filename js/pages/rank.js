@@ -56,7 +56,7 @@
         const v = r.d, nm = App.name(r.s, v[0]);
         const cv = won ? ((1 + (v[2] || 0) / 100) * (1 + (fx.change || 0) / 100) - 1) * 100 : null;   // 환율 변동까지 반영한 원화 수익률
         return `<tr data-sym="${esc(r.s)}" data-name="${esc(nm)}"><td class="c-i num">${i + 1}</td>
-          <th scope="row"><button class="nm">${App.logo(v[5], nm)}<span><b>${esc(nm)}</b><small>${esc(App.ticker(r.s))}</small></span></button></th>
+          <th scope="row"><button class="nm">${App.logo(v[5], nm)}<span><b>${esc(nm)}</b><small>${esc(App.sub(r.s))}</small></span></button></th>
           <td class="num c-p">${fmt.price(v[1], m.cur)}${won ? `<small>${fmt.won(v[1] * fx.close)}</small>` : ''}</td>
           <td class="num c-d ${dir(v[2])}"><b>${fmt.pct(v[2])}</b>${won ? `<small>원화로 ${fmt.pct(cv)}</small>` : ''}</td>
           ${ex ? `<td class="num c-x" data-l="${ex[0]}">${ex[1](v)}</td>` : ''}

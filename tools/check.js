@@ -31,12 +31,19 @@ const box = {
 };
 box.window = box; box.self = box;
 vm.createContext(box);
-['js/config.js', 'js/names.js', 'js/reports-data.js', 'js/core.js', 'js/data.js', 'js/widgets.js'].forEach(f => vm.runInContext(read(f), box, { filename: f }));
+['js/config.js', 'js/names.js', 'js/names-kr.js', 'js/reports-data.js', 'js/core.js', 'js/data.js', 'js/widgets.js'].forEach(f => vm.runInContext(read(f), box, { filename: f }));
 const { App, AppData: D, AppConfig: C } = box;
 
 /* ── 3. 이름과 숫자 ── */
 eq('국내 법인명 → 부르는 이름', App.name('KRX:005930', '삼성전자보통주'), '삼성전자');
 eq('SK하이닉스', App.name('KRX:000660', '에스케이하이닉스보통주'), 'SK하이닉스');
+eq('시세가 없어도 이름', ['005930', '000660', '005380', '035720', '069500'].map(c => App.name('KRX:' + c)), ['삼성전자', 'SK하이닉스', '현대차', '카카오', 'KODEX 200']);
+eq('우선주', [App.name('KRX:005935'), App.sub('KRX:005935')], ['삼성전자우', '코스피']);
+eq('작은 글씨', ['KRX:005930', 'KRX:035900', 'KRX:069500', 'NASDAQ:NVDA'].map(App.sub), ['코스피', '코스닥', 'ETF', 'NVDA']);
+yes('이름표에 빈 이름·숫자 이름 없음', [...App.KR].every(([c, k]) => k.n && k.n !== c && /[PQE]/.test(k.m)) && App.KR.size > 3000);
+eq('이름표만으로 검색', D.searchLocal('삼성전자')[0].sym, 'KRX:005930');
+const oldDays = Math.round((Date.now() - Date.parse(box.AppNamesKR.date)) / 864e5);
+if (oldDays > 180) console.log(`! 국내 이름표가 ${oldDays}일 됐습니다. node tools/make-names.js 로 새로 받을 것`);
 eq('미국 한글 이름', App.name('NASDAQ:NVDA', 'NVIDIA Corporation'), '엔비디아');
 eq('원', App.fmt.price(183700, 'KRW'), '183,700원');
 eq('달러', App.fmt.price(142.5, 'USD'), '$142.50');

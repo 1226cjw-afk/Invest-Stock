@@ -11,6 +11,8 @@
 
 - `js/config.js` — 심볼·순위 조건·업종 이름·**일정과 휴장일(CALENDAR)** 전부 여기 (로직 없음).
 - `js/names.js` — 표시 이름. 스캐너는 법인명(`에스케이하이닉스보통주`)을 주므로 반드시 `App.name(sym, raw)` 를 거칠 것.
+- `js/names-kr.js` — 국내 이름표(상장사+ETF). **`node tools/make-names.js` 가 만드는 파일, 직접 고치지 말 것.** 시세를 못 받아도 이름이 나오게 한다.
+  목록 화면에는 국내 종목의 숫자 코드를 보이지 않는다(사용자 요청 2026-12-25) — 이름 아래 작은 글씨는 `App.sub(sym)`(코스피/코스닥/ETF), 코드는 종목 창에만.
 - `js/core.js` (`App`) — 화면 등록·이동, 창(`App.openDialog`, 뒤로 가기로 닫힘), `App.watch`(내 종목·매수가), 이벤트
   (`App.on('quotes'|'universe'|'watch'|'theme')`), 숫자 표기 `App.fmt`, 장 상태 `App.marketStatus`, 다시 그리기 `App.paint`(초점·스크롤 유지).
 - `js/data.js` (`AppData`) — 요청과 계산. `quotes`(Map), `universe(지수)`(구성종목 통째), `breadth`·`sectors`·`headline`(시장 한 줄)·`events`·`news`·검색.
@@ -64,7 +66,7 @@
 - API 키·비밀값을 코드/리포트에 절대 저장하지 말 것 (키는 브라우저 localStorage에만).
 - **고친 뒤 `node tools/check.js`** — 문법·파일 등록·문구·휴장 판정·일정·리포트 형식을 1초 안에 본다. 그다음 브라우저 확인.
 - 일정표는 2027-12-31 에 끝난다. 끝나기 45일 전부터 `check.js` 가 알려준다. 날짜는 공식 페이지(BLS·Fed·한국은행·거래소)로 확인하고 넣을 것.
-- `index.html` 의 script 순서를 지킬 것: config → names → reports-data → core → data → widgets → detail → strip → ai-client → pages → `App.boot()`.
+- `index.html` 의 script 순서를 지킬 것: config → names → names-kr → reports-data → core → data → widgets → detail → strip → ai-client → pages → `App.boot()`.
 - 로컬 서버는 `node serve.js`(:8804, Python 없음). 종목 창 바로 열기: `?sym=KRX:005930`.
 - 내 종목 키 `invst_watchlist` 는 개편 전과 같은 형식이다. 바꾸면 사용자가 담아 둔 종목이 사라진다.
 - TradingView 위젯 iframe **내부**의 문구·오역은 못 고친다. 색만 CSS `filter: hue-rotate(205deg)`(`.tv-kr`)로 초록/빨강 → 빨강/파랑으로 돌렸다.

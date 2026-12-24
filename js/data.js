@@ -215,6 +215,8 @@ window.AppData = (function () {
       const s = Math.max(score(x.name), score(x.raw), score(App.ticker(x.sym)));
       if (s) add(x.sym, x.name, { chg: x.chg }, s + Math.min(20, Math.log10(x.cap || 1)));
     }));
+    /* 이름표 전체(ETF 포함) — 시장 자료를 아직 못 받았어도 찾아진다 */
+    App.KR.forEach((k, code) => { const sym = 'KRX:' + code, s = Math.max(score(k.n), score(App.name(sym)), score(code)); if (s) add(sym, App.name(sym), { chg: (quotes.get(sym) || {}).change }, s); });
     C.CHART_GROUPS.forEach(([, l]) => l.forEach(([sym, name]) => { const s = score(name); if (s) add(sym, name, { chg: (quotes.get(sym) || {}).change }, s + 25); }));
     return [...hits.values()].sort((a, b) => b.w - a.w).slice(0, 12);
   }

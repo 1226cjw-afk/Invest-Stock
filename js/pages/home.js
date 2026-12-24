@@ -81,8 +81,8 @@
     }
     host.innerHTML = `<table class="tb"><thead><tr><th>종목</th><th>현재가</th><th>오늘</th><th class="w-lg">1주</th><th class="w-lg">1년 범위</th><th>신호<span class="w-md"> (하루)</span></th></tr></thead><tbody>${list.map(s => {
       const q = D.quotes.get(s), nm = App.name(s, q && q.description);
-      if (!q) return `<tr data-sym="${esc(s)}"><th scope="row"><span class="nm"><b>${esc(nm)}</b><small>${esc(App.ticker(s))}</small></span></th><td colspan="5" class="muted">${D.state().at || D.state().err ? '시세 없음' : '불러오는 중'}</td></tr>`;
-      return `<tr data-sym="${esc(s)}" data-name="${esc(nm)}"><th scope="row"><button class="nm">${App.logo(q.logoid, nm)}<span><b>${esc(nm)}</b><small>${esc(App.ticker(s))}</small></span></button></th>
+      if (!q) return `<tr data-sym="${esc(s)}"><th scope="row"><span class="nm"><b>${esc(nm)}</b><small>${esc(App.sub(s))}</small></span></th><td colspan="5" class="muted">${D.state().at || D.state().err ? '시세 없음' : '불러오는 중'}</td></tr>`;
+      return `<tr data-sym="${esc(s)}" data-name="${esc(nm)}"><th scope="row"><button class="nm">${App.logo(q.logoid, nm)}<span><b>${esc(nm)}</b><small>${esc(App.sub(s))}</small></span></button></th>
         <td class="num">${App.priceText(s, q.close, q.currency)}</td><td class="num ${dir(q.change)}"><b>${fmt.pct(q.change)}</b></td>
         <td class="num w-lg ${dir(q['Perf.W'])}">${fmt.pct(q['Perf.W'], 1)}</td><td class="w-lg">${App.rangeBar(q.price_52_week_low, q.price_52_week_high, q.close)}</td>
         <td>${App.sig(q['Recommend.All'], '하루')}</td></tr>`;

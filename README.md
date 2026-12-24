@@ -35,6 +35,7 @@ index.html          뼈대와 스크립트 로드 순서
 css/app.css         색·글꼴 토큰(:root) + 전체 스타일
 js/config.js        ★ 심볼·목록·조건·일정·휴장일 (로직 없음)
 js/names.js         종목 표시 이름 (법인명 → 부르는 이름, 미국 티커 → 한글)
+js/names-kr.js      국내 종목 이름표 (tools/make-names.js 가 생성, 직접 고치지 않음)
 js/reports-data.js  AI 리포트
 js/core.js          App: 화면 등록·이동, 창, 저장, 숫자 표기, 장 운영 상태
 js/data.js          AppData: 시세 요청과 계산(분포·업종·한 줄 요약·일정·뉴스·검색)
@@ -44,6 +45,7 @@ js/strip.js         위쪽 지수 띠, 연결 끊김 안내
 js/ai-client.js     Claude API 호출(지금은 쓰는 화면 없음 — 웹 확장 대비 보존)
 js/pages/*.js       화면 1개 = 파일 1개
 tools/check.js      계산·문구·일정 자동 점검 (node tools/check.js)
+tools/make-names.js 국내 종목 이름표 새로 받기
 tools/make-icons.js 홈 화면 아이콘 생성
 ```
 
@@ -52,7 +54,7 @@ ES module 대신 전역(`App`·`AppData`·`AppConfig`)을 쓰는 이유: 더블�
 ## 고치는 법
 
 - **지수·심볼·순위 조건·업종 이름**: `js/config.js`. 한국은 `KRX:005930`, 미국은 `NASDAQ:NVDA`·`NYSE:KO` 형식.
-- **종목 이름 표기**: `js/names.js`.
+- **종목 이름 표기**: `js/names.js`. 새 상장·사명 변경은 `node tools/make-names.js` 로 이름표를 새로 받는다.
 - **일정·휴장일 (매년 12월)**: `config.js` 의 `CALENDAR` 에 다음 해 날짜를 넣고 `until` 을 바꾼다. 끝나기 45일 전부터 `tools/check.js` 가 알려준다.
 - **새 화면**: `js/pages/이름.js` 를 만들고 `index.html` 에 script 한 줄.
   ```js

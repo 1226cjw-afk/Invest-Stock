@@ -92,14 +92,29 @@ window.App = (function () {
   const fixedNames = {};
   C.CHART_GROUPS.concat(C.WORLD).forEach(([, list]) => list.forEach(([s, n, k]) => { fixedNames[s] = { name: n, kind: k }; }));
   C.STRIP.forEach(x => { fixedNames[x.sym] = fixedNames[x.sym] || { name: x.label, kind: x.kind }; });
+  /* 국내 이름표(names-kr.js) — 시세를 못 받아도 숫자 코드 대신 이름이 나오게 한다 */
+  const KR = new Map();
+  ((window.AppNamesKR || {}).list || '').split('\n').forEach(l => { if (l) KR.set(l.slice(1, 7), { m: l[0], n: l.slice(7) }); });
+  const base = tk => (tk[5] === '0' ? null : KR.get(tk.slice(0, 5) + '0'));       // 우선주 → 보통주
   /* 심볼 + 서버가 준 이름 → 화면에 쓸 이름 */
   function name(sym, raw) {
     if (fixedNames[sym]) return fixedNames[sym].name;
     const [ex, tk] = [sym.split(':')[0], sym.split(':').slice(1).join(':')];
-    if (ex === 'KRX') return raw ? krName(raw) : tk;
+    if (ex === 'KRX') {
+      const k = KR.get(tk), b = base(tk);
+      if (k) return N.krExact[k.n] || k.n;
+      if (raw) return krName(raw);
+      return b ? (N.krExact[b.n] || b.n) + ({ 5: '우', 7: '2우B', 9: '3우B' }[tk[5]] || ' 우선주') : tk;
+    }
     return usName(tk, raw || tk);
   }
   const ticker = sym => sym.split(':').slice(1).join(':');
+  /* 이름 아래 작은 글씨: 국내는 시장 이름, 미국은 티커 */
+  function sub(sym) {
+    if (!sym.startsWith('KRX:') || fixedNames[sym]) return ticker(sym);
+    const k = KR.get(ticker(sym)) || base(ticker(sym));
+    return k ? { P: '코스피', Q: '코스닥', E: 'ETF' }[k.m] : '국내';
+  }
   const isKR = sym => sym.startsWith('KRX:');
   const kindOf = sym => (fixedNames[sym] || {}).kind || null;   // 지수·환율이면 종류, 종목이면 null
   const curOf = (sym, cur) => cur || (isKR(sym) ? 'KRW' : 'USD');
@@ -401,7 +416,7 @@ window.App = (function () {
     if (App.checkImport) App.checkImport();
   }
 
-  return { registerPage, show, route, boot, esc, fmt, dir, name, ticker, isKR, kindOf, curOf, priceText, logo, icon,
+  return { registerPage, show, route, boot, esc, fmt, dir, name, sub, KR, ticker, isKR, kindOf, curOf, priceText, logo, icon,
            store, on, emit, watch, starBtn, paint, toast, openDialog, closeDialog, zoned, marketStatus, dayText, theme,
            page: () => current, $ };
 })();

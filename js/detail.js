@@ -16,13 +16,15 @@
   App.openSymbol = function (sym, nameHint, opt = {}) {
     let nm = App.name(sym, '') === App.ticker(sym) ? (nameHint || App.ticker(sym)) : App.name(sym, '');
     const isIdx = !!App.kindOf(sym);
+    const ex = EX[sym.split(':')[0]];
+    const sub = isIdx ? '' : App.isKR(sym) ? `${App.sub(sym)} ${App.ticker(sym)}` : `${App.ticker(sym)}${ex ? ' ' + ex : ''}`;   // 코드는 여기(종목 창)에서만 보인다
     let url;
     try { const u = new URL(location.href); u.searchParams.set('sym', sym); url = u.href.replace(/%3A/g, ':'); } catch (e) { /* 주소 없이 연다 */ }
     const el = App.openDialog({
       cls: 'dlg-sym', label: nm, url, noPush: opt.noPush, onClose: () => clearInterval(timer),
       html: `
         <header class="ds-h">
-          <div class="ds-id" id="ds-id"><span class="ds-nm"><b>${esc(nm)}</b><small>${esc(App.ticker(sym))}</small></span></div>
+          <div class="ds-id" id="ds-id"><span class="ds-nm"><b>${esc(nm)}</b><small>${esc(sub)}</small></span></div>
           <div class="ds-star">${App.starBtn(sym, nm)}</div>
           <button class="ib" data-close aria-label="닫기">${icon('close')}</button>
         </header>
@@ -56,7 +58,7 @@
       const cur = App.curOf(sym, q.currency), P = v => App.priceText(sym, v, cur), d = dir(q.change);
       if (first) {
         el.setAttribute('aria-label', nm);
-        q$('#ds-id').innerHTML = `${App.logo(q.logoid, nm)}<span class="ds-nm"><b>${esc(nm)}</b><small>${esc(App.ticker(sym))}${EX[sym.split(':')[0]] && !isIdx ? ` ${EX[sym.split(':')[0]]}` : ''}</small></span>`;
+        q$('#ds-id').innerHTML = `${App.logo(q.logoid, nm)}<span class="ds-nm"><b>${esc(nm)}</b><small>${esc(sub)}</small></span>`;
         q$('.ds-star').innerHTML = App.starBtn(sym, nm);
         links(q);
       }
@@ -143,7 +145,7 @@
   /* ── 종목 한 줄 (목록 창·검색 결과 공용) ─────────── */
   App.symRow = (x, extra) => `
     <li><button class="sr" data-sym="${esc(x.sym)}" data-name="${esc(x.name)}">
-      <span class="sr-n"><b>${esc(x.name)}</b><small>${esc(App.ticker(x.sym))}</small></span>
+      <span class="sr-n"><b>${esc(x.name)}</b><small>${esc(App.sub(x.sym))}</small></span>
       ${extra ? `<span class="sr-x num">${extra}</span>` : ''}
       <span class="num ${dir(x.chg)}">${fmt.pct(x.chg)}</span></button>${App.starBtn(x.sym, x.name)}</li>`;
 

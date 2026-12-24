@@ -56,7 +56,7 @@
     }
     const sg = (k, l) => `<td class="c-sg" data-l="${l}">${App.sig(q[k], l)}</td>`;
     return `<tr data-sym="${esc(s)}" data-name="${esc(nm)}">
-      <th scope="row"><button class="nm">${App.logo(q.logoid, nm)}<span><b>${esc(nm)}</b><small>${esc(App.ticker(s))}</small></span></button></th>
+      <th scope="row"><button class="nm">${App.logo(q.logoid, nm)}<span><b>${esc(nm)}</b><small>${esc(App.sub(s))}</small></span></button></th>
       <td class="num c-p">${known ? App.priceText(s, q.close, q.currency) : D.state().at || D.state().err ? '시세 없음' : '…'}</td>
       <td class="num c-d ${dir(q.change)}"><b>${fmt.pct(q.change)}</b></td>
       <td class="num c-w ${dir(q['Perf.W'])}">${fmt.pct(q['Perf.W'], 1)}</td>
