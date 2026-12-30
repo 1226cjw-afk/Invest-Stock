@@ -52,6 +52,46 @@ window.AppData = (function () {
     return out;
   }
 
+  /* ── 국내 종목 현재가 덧씌우기 ───────────────────────
+     스캐너의 국내 종목은 20분 늦다. 장중에는 중계 서버에서 현재가만 따로 받아 그 위에 얹는다.
+     중계가 끊기면 1분 뒤부터 스캐너 값으로 돌아간다 — 멈춘 값을 '실시간'이라고 보여주지 않기 위해 */
+  const live = new Map();      // 심볼 → {받은 값, at}
+  let liveFails = 0, liveRest = 0;
+  const canLive = s => !!C.LIVE_URL && App.isKR(s) && !App.kindOf(s) && /^[0-9A-Z]{6}$/.test(App.ticker(s));
+  function liveHours(now = new Date()) {       // 마감 뒤에도 스캐너가 종가를 따라잡을 때까지는 필요하다
+    const k = App.zoned('Asia/Seoul', now), open = (C.CALENDAR.hours.kr[k.ymd] || {}).open || 540;
+    return k.wd !== 'Sat' && k.wd !== 'Sun' && !C.CALENDAR.holidays.kr[k.ymd] && k.mins >= open && k.mins < 955;
+  }
+  function overlay(sym, q) {
+    const l = live.get(sym);
+    if (!q || !l || Date.now() - l.at > 60000 || !liveHours()) return q;
+    const o = { ...q, update_mode: l.delay ? `delayed_streaming_${l.delay * 60}` : 'streaming' };
+    ['close', 'change', 'change_abs', 'open', 'high', 'low', 'volume'].forEach(k => { if (l[k] != null) o[k] = l[k]; });
+    if (l.value) o['Value.Traded'] = l.value;
+    if (q.market_cap_basic && q.close) o.market_cap_basic = q.market_cap_basic * o.close / q.close;
+    return o;
+  }
+  async function loadLive(syms) {
+    const want = [...new Set(syms)].filter(canLive);
+    if (!want.length || !liveHours() || Date.now() < liveRest) return false;
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    try {
+      for (let i = 0; i < want.length; i += 50) {
+        const r = await fetch(`${C.LIVE_URL}?codes=${want.slice(i, i + 50).map(App.ticker).join(',')}`, { signal: ctl.signal });
+        if (!r.ok) throw new Error('중계 서버 응답 ' + r.status);
+        const j = await r.json(), at = Date.now();
+        Object.keys(j).forEach(c => { if (j[c] && j[c].close > 0) live.set('KRX:' + c, { ...j[c], at }); });
+      }
+      liveFails = 0;
+      return true;
+    } catch (e) {                                // 덤으로 얹는 값이라 조용히 넘기고, 실패할수록 길게 쉰다
+      liveRest = Date.now() + Math.min(300, 20 * 2 ** liveFails++) * 1000;
+      return false;
+    } finally { clearTimeout(t); }
+  }
+  const base = new Map();      // 스캐너가 준 원래 값 (중계가 끊기면 여기로 되돌린다)
+  const applyLive = () => base.forEach((q, s) => { if (canLive(s)) quotes.set(s, overlay(s, q)); });
+
   /* ── 실시간 묶음: 지수 띠 + 홈의 표 + 내 종목 ──────── */
   const Q_COLS = ['description', 'close', 'change', 'change_abs', 'currency', 'logoid', 'time',
     'price_52_week_high', 'price_52_week_low', 'Perf.W', 'Perf.1M', 'Perf.YTD',
@@ -68,13 +108,13 @@ window.AppData = (function () {
     if (qBusy) { qAgain = true; return qBusy; }
     qBusy = (async () => {
       try {
-        (await rows(baseSyms().concat(App.watch.list()), Q_COLS)).forEach((v, k) => quotes.set(k, v));
+        (await rows(baseSyms().concat(App.watch.list()), Q_COLS)).forEach((v, k) => { base.set(k, v); quotes.set(k, overlay(k, v)); });
         quotesAt = Date.now(); quotesErr = null;
         /* 이름표에 없는 내 종목(새로 상장 등)은 받은 이름을 적어 둔다 → 다음에 시세를 못 받아도 이름이 나온다 */
         const learned = {};
         App.watch.list().forEach(s => { const q = quotes.get(s), nm = App.isKR(s) && q && q.description && App.name(s, q.description); if (nm && App.name(s) !== nm) learned[App.ticker(s)] = nm; });
         if (Object.keys(learned).length) App.store.set(C.STORAGE.names, { ...App.store.get(C.STORAGE.names, {}), ...learned });
-      } catch (e) { quotesErr = e; }
+      } catch (e) { quotesErr = e; applyLive(); }
       qBusy = null;
       App.emit('quotes');
       if (qAgain) { qAgain = false; loadQuotes(); }
@@ -343,17 +383,25 @@ window.AppData = (function () {
 
   /* ── 자동 갱신 ───────────────────────────────────── */
   App.startLive = function () {
-    loadQuotes();
+    const tick = async () => {
+      const had = live.size > 0, ok = await loadLive(App.watch.list());
+      if (!ok) live.forEach((l, s) => { if (Date.now() - l.at > 60000) live.delete(s); });
+      if (ok || (had && !live.size)) { applyLive(); App.emit('quotes'); }
+    };
+    loadQuotes(); tick();
+    setInterval(() => { if (!document.hidden) tick(); }, C.REFRESH.live * 1000);
     setInterval(() => { if (!document.hidden && !resting()) loadQuotes(); }, C.REFRESH.quotes * 1000);
     document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) tick();
       if (!document.hidden && !resting() && Date.now() - quotesAt > 10000) loadQuotes();
     });
     App.on('watch', () => {
       if (App.watch.list().some(s => !quotes.has(s))) loadQuotes(); else App.emit('quotes');
+      tick();
     });
   };
 
-  return { scan, resting, rows, quotes, loadQuotes, universe, peek: i => uni.get(i), status, breadth, bucket, sectors, headline,
+  return { scan, resting, overlay, loadLive, liveHours, rows, quotes, loadQuotes, universe, peek: i => uni.get(i), status, breadth, bucket, sectors, headline,
            detail, searchLocal, searchRemote, news, events, nyToKst, nthWeekday,
            state: () => ({ at: quotesAt, err: quotesErr }) };
 })();

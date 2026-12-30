@@ -22,7 +22,11 @@ window.AppConfig = {
     universe: 120,       // 시장 전체(종목 분포·업종·많이 움직인 종목) — 장중
     universeClosed: 1800,// 장이 닫혀 있을 때
     news: 600,
+    live: 10,            // 국내 종목 현재가(중계 서버) — 장중에만
   },
+
+  /* 국내 종목 실시간 시세 중계 서버(worker/quotes.js) 주소. 비워 두면 TradingView 의 20분 늦은 시세만 쓴다 */
+  LIVE_URL: '',
 
   /* 화면 위 지수 띠. 모두 스캐너 global 시장에서 한 번에 받는다.
      kind: idx(지수·포인트) · fx(환율) · rate(금리 %) · usd(달러 가격) */
