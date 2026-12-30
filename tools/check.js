@@ -104,6 +104,11 @@ const md = App.md('## 제목\n- **굵게** <script>x</script>\n\n| 가 | 나 |\n
 yes('표 변환', /<table>/.test(md) && /<td>1<\/td>/.test(md));
 yes('태그 주입 막기', !/<script>/.test(md) && !/href="javascript/.test(md) && /href="https:\/\/a\.b"/.test(md));
 
+/* ── 실시간 덧씌우기 ── */
+eq('실시간 시간대', ['2026-12-30T08:59', '2026-12-30T09:00', '2026-12-30T15:54', '2026-12-30T15:55', '2026-12-31T10:00', '2027-01-02T10:00', '2027-01-04T09:30', '2027-01-04T10:00']
+  .map(t => D.liveHours(new Date(t + ':00+09:00'))), [false, true, true, false, false, false, false, true]);
+eq('실시간 값이 없으면 그대로', D.overlay('KRX:005930', { close: 1 }), { close: 1 });
+
 /* ── 9. 시세 서버가 막혔을 때 계속 두드리지 않는가 ── */
 (async () => {
   const e = await D.universe('KRX:KOSPI');

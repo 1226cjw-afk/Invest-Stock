@@ -76,6 +76,10 @@
 
 ## 데이터 소스 함정 (2026-07-08 확정)
 
+- **국내 종목 현재가는 중계 서버로 실시간이다 (2026-12-30).** `worker/quotes.js` → Cloudflare Worker `invest-stock-quotes`, 주소는 `config.js` 의 `LIVE_URL`(비우면 꺼짐).
+  네이버 시세(`polling.finance.naver.com`, 지연 0초)는 다른 사이트의 `Origin` 이 붙은 요청을 403 으로 거부해 브라우저가 직접 못 받는다.
+  내 종목·종목 창만 쓴다(`AppData.loadLive`·`overlay`). 순위·업종·미국은 스캐너의 지연 시세 그대로다. 비공식 API 라 막힐 수 있고, 막히면 1분 뒤 스캐너 값으로 돌아간다.
+  `worker/quotes.js` 를 고치면 푸시만으로는 반영되지 않는다 — Cloudflare 에 따로 올려야 한다.
 - **`global` 시장은 국내·미국·환율·금리·원자재·코인을 한 번에 받는다** (2026-12-25 확인, `TVC:US10Y`·`TVC:DXY`·`TVC:RUT` 포함).
   ⚠ 단 **`Value.Traded`·`market_cap_basic` 은 달러로 환산돼 온다** — `currency` 는 KRW 라고 적혀 와서 삼성전자 시총이
   8,649억원으로 보였다. 국내 종목의 금액은 `korea` 에 물을 것(`AppData.detail` 이 그렇게 한다).

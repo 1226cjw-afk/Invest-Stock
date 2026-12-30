@@ -40,21 +40,30 @@
     const q$ = s => el.querySelector(s);
     App.chart(q$('#ds-chart'), sym);
 
-    let iv = '1D', last = null;
+    let iv = '1D', last = null, shown = null;
     async function load(first) {
       try {
         const q = await D.detail(sym);
         if (!el.isConnected) return;
         last = q;
         nm = App.name(sym, q.description);
-        paint(q, first);
+        paint(D.overlay(sym, q), first);
+        if (first) live();
       } catch (e) {
         if (!el.isConnected || !first) return;
         q$('#ds-price').innerHTML = '';
         App.failBox(q$('#ds-side'), e, () => { q$('#ds-side').innerHTML = App.skeleton(6); load(true); });
       }
     }
+    /* 국내 종목 현재가만 다시 받아 얹는다. 중계가 끊겼으면 원래 값과 '20분 늦은 시세' 표시로 돌아간다 */
+    async function live() {
+      const ok = await D.loadLive([sym]);
+      if (!last || !el.isConnected) return;
+      const q = D.overlay(sym, last);
+      if (ok || (shown && shown.update_mode !== q.update_mode)) paint(q, false);
+    }
     function paint(q, first) {
+      shown = q;
       const cur = App.curOf(sym, q.currency), P = v => App.priceText(sym, v, cur), d = dir(q.change);
       if (first) {
         el.setAttribute('aria-label', nm);
@@ -119,7 +128,7 @@
         </section>`;
       q$('#ds-side').scrollTop = pos;
       q$('#ds-side').querySelectorAll('[data-help]').forEach(b => { b.onclick = () => App.toast(b.dataset.help, { label: '확인', fn() {} }); });
-      q$('#ds-side').querySelectorAll('[data-iv]').forEach(b => { b.onclick = () => { iv = b.dataset.iv; side(last, cur, P); const n = q$(`[data-iv="${iv}"]`); if (n) n.focus(); }; });
+      q$('#ds-side').querySelectorAll('[data-iv]').forEach(b => { b.onclick = () => { iv = b.dataset.iv; side(shown, cur, P); const n = q$(`[data-iv="${iv}"]`); if (n) n.focus(); }; });
     }
     function links(q) {
       const nv = App.isKR(sym) ? App.naverCode(sym) : null;
@@ -129,7 +138,13 @@
       q$('#ds-links').innerHTML = out.map(([u, l]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${l}${icon('out')}</a>`).join('');
     }
     load(true);
-    const timer = setInterval(() => { if (!document.hidden && !D.resting()) load(false); }, C.REFRESH.quotes * 1000);
+    /* 현재가는 10초마다(장중 국내 종목), 나머지 지표는 30초마다 */
+    let n = 0;
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      if (++n % Math.round(C.REFRESH.quotes / C.REFRESH.live) === 0) { if (!D.resting()) load(false); }
+      live();
+    }, C.REFRESH.live * 1000);
   };
   const group1 = v => v.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
   App.openSymbolModal = App.openSymbol;     // 예전 이름
